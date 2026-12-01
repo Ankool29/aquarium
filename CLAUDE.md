@@ -23,7 +23,10 @@ Godot 4.7, GDScript, écran en paysage, cible mobile (Galaxy S25 Ultra), rendu 2
 - `scripts/genome.gd` (`Genome`) : génome du guppy (X/Y, gènes liés au sexe exprimés chez le mâle, récessifs de fond, caractères à plusieurs gènes, charge de consanguinité), croisement, phénotype en clair, génotype.
 - `scripts/guppy.gd` (`Guppy`, hérite de `Fish`) : besoins, santé selon l'eau, comportement, croissance, maturité, accouplement, réserve de sperme, gestation, couleurs du shader selon les gènes. Sprites femelle (et alevins) dans `art/guppy_f/`.
 - `scripts/plant.gd` (`StemPlant`) : touffe de Rotala : tiges = nœuds + entre-nœuds, pousse (loi du minimum), ramification, taille (`cut`), bouture (`plant_cutting`), état des feuilles (carences, rouge), dessin (tiges + feuilles PixelLab `art/rotala/` via `shaders/leaf.gdshader`).
-- `scripts/tank.gd` : le bac vivant : chimie `WaterSim`, horloge et vitesses, jour et nuit, nourriture, fondateurs, choix de la femelle (`try_mate`), naissances, alevins mangés, pondoir, fiche du poisson (gènes, pondoir, retirer), plantes (taille, boutures, engrais, CO2, lumière), décor, bulles. Scène principale : `scenes/tank.tscn`. Sprites PixelLab dans `art/`.
+- `scripts/tank.gd` : le bac vivant : chimie `WaterSim`, horloge et vitesses, jour et nuit, nourriture, fondateurs, crevettes et planorbes (broutage, éclosions, bébés crevettes mangés), algues, choix de la femelle (`try_mate`), naissances, alevins mangés, pondoir, fiche du poisson (gènes, pondoir, retirer), plantes (taille, boutures, engrais, CO2, lumière), décor, bulles. Scène principale : `scenes/tank.tscn`. Sprites PixelLab dans `art/`.
+- `scripts/critter.gd` (`Critter`) : crevette Neocaridina et planorbe : marche d'un point de broutage à l'autre (sable, roche, plantes, vitre du fond), croissance, faim, santé selon l'eau (NH3, NO2, GH, pH, température), mue, femelle grainée, pontes d'escargot. Sprites `art/shrimp/`, `art/snail/`.
+- `scripts/algae.gd` (`Algae`) : diatomées, film vert, filamenteuses (mg), silicates, biofilm ; pousse selon lumière, nutriments, CO2 et vigueur des plantes ; broutage. Vitre : `shaders/algae_glass.gdshader`.
+- `tools/test_inverts.gd` : crevettes, planorbes et algues en accéléré (`-- jours lampe co2 repas_par_jour`).
 - `tools/test_guppy.gd` : bac en accéléré sans écran, population et phénotypes (`godot --headless --fixed-fps 60 --script res://tools/test_guppy.gd -- 150`).
 - `tools/test_plants.gd` : pousse des plantes selon CO2 / lumière / engrais (`-- jours co2 lumière engrais`).
 - `tools/test_prune.gd` : taille et replantation au toucher (avec `xvfb-run`).
@@ -35,6 +38,7 @@ Godot 4.7, GDScript, écran en paysage, cible mobile (Galaxy S25 Ultra), rendu 2
 - `docs/CONCEPTION.md` : décisions de conception.
 - `docs/RECHERCHE_EAU.md` : chiffres sourcés pour l'eau, le substrat et la lumière.
 - `docs/RECHERCHE_PLANTE.md` : Rotala : croissance, taille, couleur, carences, photosynthèse, sourcés.
+- `docs/RECHERCHE_INVERTEBRES_ALGUES.md` : crevette Neocaridina, planorbe, algues, sourcés.
 - `docs/RECHERCHE_GUPPY.md` : eau, corps, reproduction, comportement et génétique du guppy, sourcés.
 - `docs/ETAPEx.md` : cahiers d'étape. Lis seulement le cahier de l'étape en cours.
 

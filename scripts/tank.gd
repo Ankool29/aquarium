@@ -13,6 +13,9 @@ const FLAKE_ROT := 60.0                  # s sur le sable avant de pourrir
 const MAX_FISH := 80
 const CANNIBAL := 0.0012                 # par adulte libre et par heure (choix de jeu)
 const PLANT_COVER := 0.4                 # part des attaques évitées grâce aux plantes (choix de jeu)
+const MAX_SHRIMP := 120
+const MAX_SNAIL := 80
+const SHRIMP_PREY := 0.0008              # bébé crevette mangé, par guppy adulte et par heure (choix de jeu)
 
 var view := DepthView.new()
 var water := WaterSim.new()
@@ -45,6 +48,17 @@ var free_max := Vector3(1210, 560, 370)
 var eaten_fry := 0
 var show_genes := false
 var msg_t := 0.0
+
+var critters: Array[Critter] = []
+var clutches: Array = []                 # pontes de planorbe : [position, œufs, jours restants]
+var algae := Algae.new()
+var shrimp_tex: Array[Texture2D] = []
+var snail_tex: Array[Texture2D] = []
+var sel_critter: Critter
+var eaten_shrimp := 0
+var glass_mat: ShaderMaterial
+var hair_node: Node2D
+var rock_x := 0.0
 
 var light: CanvasModulate
 var hud_time: Label
@@ -88,6 +102,14 @@ func _ready() -> void:
 		var f := _spawn(g, randf_range(180.0, 240.0), Vector3(randf_range(200, w - 200), randf_range(200, 450), randf_range(60, 340)))
 		f.health = 1.0
 
+	# Équipe de nettoyage : 10 crevettes Neocaridina et 2 planorbes (souvent arrivés avec les plantes)
+	shrimp_tex = _frames("res://art/shrimp/rot_%d.png")
+	snail_tex = _frames("res://art/snail/rot_%d.png")
+	for i in 10:
+		_spawn_critter(Critter.Kind.SHRIMP, randf_range(90.0, 200.0), i < 4, Vector3(randf_range(100, w - 100), 0, randf_range(40, 360)))
+	for i in 2:
+		_spawn_critter(Critter.Kind.SNAIL, 60.0, false, Vector3(randf_range(100, w - 100), 0, randf_range(40, 360)))
+
 	light = CanvasModulate.new()
 	add_child(light)
 	_build_hud()
@@ -115,6 +137,28 @@ func _spawn(g: Genome, age_days: float, at: Vector3) -> Guppy:
 	f.setup_look(shadow_tex)
 	fishes.append(f)
 	return f
+
+
+func _spawn_critter(k: Critter.Kind, age_days: float, is_male: bool, at: Vector3) -> Critter:
+	var c := Critter.new()
+	c.id = next_id
+	next_id += 1
+	c.view = view
+	c.tank = self
+	c.init(k, age_days, is_male)
+	c.pos = at
+	add_child(c)
+	c.setup(shrimp_tex if k == Critter.Kind.SHRIMP else snail_tex)
+	critters.append(c)
+	return c
+
+
+func _count(k: Critter.Kind) -> int:
+	var n := 0
+	for c in critters:
+		if c.kind == k and not c.dead:
+			n += 1
+	return n
 
 
 # --- Décor ---------------------------------------------------------------------
@@ -150,6 +194,19 @@ func _build_decor(w: float) -> void:
 	for p in [[0.10, 340.0, 7], [0.58, 330.0, 8], [0.86, 320.0, 7], [0.26, 170.0, 6]]:
 		_add_plant(leaves, w * p[0], p[1], p[2], randf_range(8.0, 14.0))
 	_decor(load("res://art/rock.png"), w * 0.70, 80.0, 14.0)
+	rock_x = w * 0.70
+	hair_node = Node2D.new()                     # algues filamenteuses sur la roche et le sable
+	hair_node.z_index = view.order(60.0) + 2
+	hair_node.draw.connect(_draw_hair)
+	add_child(hair_node)
+	var glass := ColorRect.new()                 # film d'algues sur la vitre avant
+	glass.size = view.size
+	glass.z_index = 200
+	glass.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	glass_mat = ShaderMaterial.new()
+	glass_mat.shader = load("res://shaders/algae_glass.gdshader")
+	glass.material = glass_mat
+	add_child(glass)
 	bubble_src = Vector3(w * 0.93, 0.0, 330.0)
 
 
@@ -207,7 +264,7 @@ func _build_hud() -> void:
 	bar.add_child(hud_time)
 	speed_btn = _btn(bar, "", _next_speed)
 	_btn(bar, "Nourrir", feed)
-	_btn(bar, "Changer 25 % d'eau", func(): water.change_water(0.25))
+	_btn(bar, "Changer 25 % d'eau", _change_water)
 	_btn(bar, "Tests d'eau", _toggle_tests)
 	_btn(bar, "Banc d'essai", func(): get_tree().change_scene_to_file("res://scenes/main.tscn"))
 	var bar2 := HBoxContainer.new()
@@ -219,9 +276,17 @@ func _build_hud() -> void:
 	co2_btn = _btn(bar2, "", _toggle_co2)
 	lamp_btn = _btn(bar2, "", _next_lamp)
 	_btn(bar2, "Jeter les boutures", func(): cuttings.clear())
+	var bar3 := HBoxContainer.new()
+	bar3.position = Vector2(170, 118)
+	bar3.add_theme_constant_override("separation", 8)
+	layer.add_child(bar3)
+	_btn(bar3, "+ 5 crevettes", _add_shrimp)
+	_btn(bar3, "+ 2 planorbes", _add_snails)
+	_btn(bar3, "Nettoyer la vitre", _clean_glass)
+	_btn(bar3, "Retirer les filamenteuses", _remove_hair)
 
-	hud_pop = _label(layer, Vector2(14, 120))
-	hud_msg = _label(layer, Vector2(14, 150))
+	hud_pop = _label(layer, Vector2(14, 174))
+	hud_msg = _label(layer, Vector2(14, 224))
 	hud_test = _label(layer, Vector2(view.size.x - 300, 70))
 	hud_test.visible = false
 	hud_info = _label(layer, Vector2(14, view.size.y - 245))
@@ -275,6 +340,35 @@ func _toggle_co2() -> void:
 
 func _next_lamp() -> void:
 	lamp_i = (lamp_i + 1) % LAMPS.size()
+
+
+func _change_water() -> void:
+	water.change_water(0.25)
+	algae.change_water(0.25)
+
+
+func _add_shrimp() -> void:
+	for i in 5:
+		if _count(Critter.Kind.SHRIMP) < MAX_SHRIMP:
+			_spawn_critter(Critter.Kind.SHRIMP, randf_range(80.0, 150.0), randf() < 0.4, Vector3(randf_range(200, view.size.x - 200), 0, randf_range(40, 200)))
+	message("5 crevettes ajoutées. Elles craignent l'ammoniaque et les nitrites bien plus que les guppys.")
+
+
+func _add_snails() -> void:
+	for i in 2:
+		if _count(Critter.Kind.SNAIL) < MAX_SNAIL:
+			_spawn_critter(Critter.Kind.SNAIL, 60.0, false, Vector3(randf_range(200, view.size.x - 200), 0, randf_range(40, 200)))
+	message("2 planorbes ajoutés. Trop de nourriture et ils pulluleront.")
+
+
+func _clean_glass() -> void:
+	algae.clean_glass()
+	message("Vitre grattée : le film d'algues est parti, mais il reviendra si la lumière ou les nutriments sont en excès.")
+
+
+func _remove_hair() -> void:
+	algae.remove_hair()
+	message("Filamenteuses retirées à la main. Elles repousseront si les plantes manquent de CO2 sous forte lumière.")
 
 
 func _toggle_tests() -> void:
@@ -342,12 +436,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _touch_plants(event.position):
 			return
 		selected = null
+		sel_critter = null
 		var best := 90.0
 		for g in fishes:
 			var d := g.position.distance_to(event.position)
 			if d < best:
 				best = d
 				selected = g
+		for c in critters:
+			var d := c.position.distance_to(event.position)
+			if d < best * 0.8:
+				best = d
+				sel_critter = c
+				selected = null
 
 
 ## Taille d'une tige, ou replantation d'une bouture sur le sable. Renvoie vrai si le toucher est pris.
@@ -487,6 +588,58 @@ func give_birth(f: Guppy) -> void:
 	message(t)
 
 
+# --- Services pour les crevettes et planorbes ----------------------------------
+
+## Point de broutage : sable, roche, plante, vitre du fond (escargot seulement).
+func critter_spot(k: Critter.Kind) -> Array:
+	var w := view.size.x
+	var r := randf()
+	if k == Critter.Kind.SNAIL and r < 0.35:
+		return [Vector3(randf_range(80, w - 80), randf_range(20, 480), DepthView.DEPTH - 4.0), true]
+	if r < 0.65 or plants.is_empty():
+		return [Vector3(randf_range(60, w - 60), 0.0, randf_range(20, 380)), false]
+	if r < 0.75:
+		return [Vector3(rock_x + randf_range(-50, 50), randf_range(10, 40), 80.0 + randf_range(-10, 10)), false]
+	var pl: StemPlant = plants[randi() % plants.size()]
+	return [Vector3(pl.base_x + randf_range(-25, 25), randf_range(10, 180), pl.depth + randf_range(-10, 10)), false]
+
+
+## Broutage : les restes de nourriture d'abord, puis les algues. Renvoie les mg mangés.
+func graze(need: float, grams: float, days: float, snail: bool) -> float:
+	var got := 0.0
+	for i in range(flakes.size() - 1, -1, -1):    # paillettes tombées sur le sable
+		if got >= need:
+			break
+		if flakes[i][1] > 0.0:
+			flakes.remove_at(i)
+			got += Guppy.FLAKE_MG
+	var w := minf(water.waste * 0.5, maxf(need - got, 0.0))
+	water.waste -= w
+	got += w
+	if got < need:
+		got += algae.graze(need - got, grams, days, snail)
+	return got
+
+
+func has_male_shrimp() -> bool:
+	for c in critters:
+		if c.kind == Critter.Kind.SHRIMP and c.male and c.mature and not c.dead:
+			return true
+	return false
+
+
+func shrimp_hatch(mom: Critter, eggs: int) -> void:
+	var born := mini(eggs, maxi(MAX_SHRIMP - _count(Critter.Kind.SHRIMP), 0))
+	for i in born:
+		var b := _spawn_critter(Critter.Kind.SHRIMP, 0.0, randf() < 0.5, mom.pos + Vector3(randf_range(-15, 15), 0, randf_range(-10, 10)))
+		b.hunger = 0.0
+	message("La crevette n°%d a libéré %d petites crevettes." % [mom.id, born])
+
+
+func add_clutch(at: Vector3, eggs: int, days: float) -> void:
+	clutches.append([at, eggs, days])
+
+
 func on_death(f: Guppy) -> void:
 	message("Le poisson n°%d est mort (%s)." % [f.id, f.cause])
 
@@ -513,6 +666,38 @@ func _hourly() -> void:
 		else:
 			keep.append(g)
 	fishes = keep
+	# bébés crevettes mangés par les guppys adultes ; les plantes denses les cachent
+	var stems := 0
+	for pl in plants:
+		stems += pl.live_stems()
+	var cover := clampf(stems / 80.0, 0.0, 0.85)
+	var ps := hunters * SHRIMP_PREY * (1.0 - cover)
+	var kc: Array[Critter] = []
+	for c in critters:
+		var gone := false
+		if c.kind == Critter.Kind.SHRIMP and not c.dead and c.is_baby() and randf() < ps:
+			eaten_shrimp += 1
+			gone = true
+		if c.dead and c.dead_t > 20.0:
+			gone = true
+		if gone:
+			if c == sel_critter:
+				sel_critter = null
+			c.queue_free()
+		else:
+			kc.append(c)
+	critters = kc
+	# éclosion des pontes de planorbe
+	var kept: Array = []
+	for cl in clutches:
+		cl[2] -= 1.0 / 24.0
+		if cl[2] > 0.0:
+			kept.append(cl)
+			continue
+		for i in mini(cl[1], maxi(MAX_SNAIL - _count(Critter.Kind.SNAIL), 0)):
+			var b := _spawn_critter(Critter.Kind.SNAIL, 0.0, false, cl[0] + Vector3(randf_range(-10, 10), 0, 0))
+			b.hunger = 0.0
+	clutches = kept
 
 
 # --- Temps ---------------------------------------------------------------------
@@ -528,14 +713,23 @@ func _process(delta: float) -> void:
 		for g in fishes:
 			if not g.dead:
 				mass += g.mass
+		for c in critters:
+			if not c.dead:
+				mass += c.mass
 		water.biomass = mass
 		var hour_now := fmod(clock / 3600.0, 24.0)
 		water.lights = hour_now >= LIGHT_ON and hour_now < LIGHT_OFF
 		for pl in plants:
 			pl.grow(STEP_SECONDS / 86400.0, water, LAMPS[lamp_i][1])
+		var vigor := 0.0
+		for pl in plants:
+			vigor = maxf(vigor, clampf(pl.rate_avg / 0.6, 0.0, 1.0))
+		algae.grow(STEP_SECONDS / 86400.0, water, LAMPS[lamp_i][1] if water.lights else 0.0, vigor)
 		water.step(STEP_SECONDS / 86400.0)
 		for g in fishes.duplicate():
 			g.live(STEP_SECONDS / 3600.0, water)
+		for c in critters.duplicate():
+			c.live(STEP_SECONDS / 3600.0, water)
 		if int(clock) % 3600 == 0:
 			_hourly()
 	if steps >= 40:
@@ -549,6 +743,10 @@ func _process(delta: float) -> void:
 	_update_flakes(delta)
 	_update_bubbles(delta)
 	_update_hud(hour, delta)
+	var gd := algae.diatoms + algae.green
+	glass_mat.set_shader_parameter("cover", algae.glass_cover())
+	glass_mat.set_shader_parameter("brown", algae.diatoms / gd if gd > 0.0 else 0.5)
+	hair_node.queue_redraw()
 	queue_redraw()
 
 
@@ -637,7 +835,21 @@ func _update_hud(hour: float, delta: float) -> void:
 			fe += 1
 		else:
 			young += 1
-	hud_pop.text = "Guppys : %d mâles, %d femelles, %d jeunes, %d alevins   (alevins mangés : %d)" % [m, fe, young, fry, eaten_fry]
+	var sh := [0, 0, 0, 0]
+	var sn := 0
+	for c in critters:
+		if c.dead:
+			continue
+		if c.kind == Critter.Kind.SNAIL:
+			sn += 1
+		elif not c.mature:
+			sh[2] += 1
+		else:
+			sh[0 if c.male else 1] += 1
+			if c.berried:
+				sh[3] += 1
+	hud_pop.text = "Guppys : %d mâles, %d femelles, %d jeunes, %d alevins   (alevins mangés : %d)\nCrevettes : %d mâles, %d femelles (%d grainées), %d jeunes   (mangées : %d)   Planorbes : %d (%d pontes)" % [
+		m, fe, young, fry, eaten_fry, sh[0], sh[1], sh[3], sh[2], eaten_shrimp, sn, clutches.size()]
 	msg_t -= delta
 	if msg_t <= 0.0:
 		hud_msg.text = ""
@@ -650,8 +862,10 @@ func _update_hud(hour: float, delta: float) -> void:
 		genes_btn.text = "Cacher les gènes" if show_genes else "Voir les gènes"
 		box_btn.text = "Sortir du pondoir" if selected.in_box else "Mettre au pondoir"
 		box_btn.visible = selected.in_box or (not selected.male and selected.mature)
+	elif sel_critter:
+		hud_info.text = sel_critter.describe()
 	else:
-		hud_info.text = "Touche un poisson pour voir sa fiche."
+		hud_info.text = "Touche un poisson, une crevette ou un escargot pour voir sa fiche."
 	prune_btn.text = "Taille : oui" if prune_mode else "Taille : non"
 	co2_btn.text = "CO2 : oui" if water.co2_on else "CO2 : non"
 	lamp_btn.text = "Lumière : " + str(LAMPS[lamp_i][0])
@@ -664,9 +878,10 @@ func _update_hud(hour: float, delta: float) -> void:
 			rate = maxf(rate, pl.rate_avg)
 			if pl.limit != "":
 				lim = pl.limit
-		hud_test.text = "Température %.1f °C\npH %.2f\nKH %.1f °d\nNH3 %.3f mg/L\nNO2 %.2f mg/L\nNO3 %.0f mg/L\nPO4 %.2f mg/L\nK %.1f mg/L\nFe %.2f mg/L\nO2 %.1f mg/L\nCO2 %.0f mg/L\n\nPlantes : %d tiges\npousse %.1f cm/jour\nfreinées par : %s" % [
+		hud_test.text = "Température %.1f °C\npH %.2f\nKH %.1f °d\nNH3 %.3f mg/L\nNO2 %.2f mg/L\nNO3 %.0f mg/L\nPO4 %.2f mg/L\nK %.1f mg/L\nFe %.2f mg/L\nO2 %.1f mg/L\nCO2 %.0f mg/L\nGH %.1f °d\n\nPlantes : %d tiges\npousse %.1f cm/jour\nfreinées par : %s\n\nAlgues (mg) : diatomées %d\nvertes %d, filamenteuses %d\nsilicates %.1f mg/L" % [
 			water.temp, water.ph(), water.kh, water.nh3_free(), water.no2_mg(), water.no3_mg(), water.po4, water.k, water.fe,
-			water.o2, water.co2, stems, rate, lim if lim != "" else "rien"]
+			water.o2, water.co2, water.gh, stems, rate, lim if lim != "" else "rien",
+			int(algae.diatoms), int(algae.green), int(algae.hair), algae.silica]
 
 
 ## Bouture flottante : une tige couchée sous la surface, qui dérive doucement.
@@ -698,8 +913,34 @@ func _draw() -> void:
 		_draw_cutting(c)
 	if selected:
 		draw_arc(selected.position, 46.0 * selected.scale.x, 0, TAU, 32, Color(1, 1, 1, 0.5), 1.5, true)
+	if sel_critter:
+		draw_arc(sel_critter.position, 40.0 * sel_critter.scale.x, 0, TAU, 24, Color(1, 1, 1, 0.5), 1.5, true)
+	for cl in clutches:                  # pontes : petites masses gélatineuses
+		var p := view.project(cl[0])
+		draw_circle(p, 3.0 * view.scale(cl[0].z), Color(0.95, 0.85, 0.7, 0.55))
 	# pondoir : boîte transparente suspendue contre la vitre avant
 	var a := view.project(Vector3(box_min.x - 12, box_max.y + 14, box_max.z))
 	var b := view.project(Vector3(box_max.x + 12, box_min.y - 14, box_max.z))
 	draw_rect(Rect2(a, b - a), Color(0.85, 0.95, 1.0, 0.07))
 	draw_rect(Rect2(a, b - a), Color(0.85, 0.95, 1.0, 0.45), false, 2.0)
+
+
+## Algues filamenteuses : touffes ondulantes sur la roche et çà et là sur le sable.
+func _draw_hair() -> void:
+	var n := int(algae.hair_cover() * 120.0)
+	if n == 0:
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var t := Time.get_ticks_msec() / 1000.0
+	for i in n:
+		var on_rock := i % 3 != 2
+		var base := Vector3(rock_x + rng.randf_range(-70, 70), rng.randf_range(20, 70), 80.0 + rng.randf_range(-10, 10)) if on_rock \
+			else Vector3(rng.randf_range(60, view.size.x - 60), 0.0, rng.randf_range(30, 380))
+		var h := rng.randf_range(25, 70) * (0.4 + 0.6 * algae.hair_cover())
+		var pts := PackedVector2Array()
+		for j in 6:
+			var y := h * j / 5.0
+			var sway := sin(t * 0.8 + i + y * 0.05) * y * 0.15
+			pts.append(view.project(base + Vector3(sway, y, 0)))
+		hair_node.draw_polyline(pts, Color(0.36, 0.58, 0.16, 0.9), 2.0)
