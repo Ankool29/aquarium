@@ -18,6 +18,8 @@ Godot 4.7, GDScript, écran en paysage, cible mobile (Galaxy S25 Ultra), rendu 2
 - `scripts/water_sim.gd` (`WaterSim`) : chimie de l'eau par bilans (azote en mg/L de N, temps en jours) : cycle de l'azote, bactéries AOB/NOB, O2, CO2, KH, pH, chlorure ; actions du joueur.
 - `scripts/chart.gd` (`Chart`) : courbe défilante.
 - `scripts/main.gd` : banc d'essai de l'étape 1 (courbes, vitesses du temps, boutons). Scène : `scenes/main.tscn`.
+- `scripts/fish.gd` (`Fish`) : nage d'un poisson (steering, demi-tour par écrasement, position arrondie au pixel physique ×2), pilote le shader `shaders/fish_swim.gdshader` (ondulation par colonnes de pixels).
+- `scripts/tank.gd` : scène du bac (étape 2) : fond `shaders/water.gdshader`, plans de profondeur par teinte, sable, roche, plantes, bulles, toucher = le poisson vient voir. Scène principale : `scenes/tank.tscn`. Sprites PixelLab dans `art/`.
 - `tools/test_water.gd` : vérification des critères de l'eau sans écran (`godot --headless --script res://tools/test_water.gd`).
 
 ## Ailleurs
@@ -27,4 +29,4 @@ Godot 4.7, GDScript, écran en paysage, cible mobile (Galaxy S25 Ultra), rendu 2
 
 ## Test
 Le joueur teste sur téléphone : `git pull` puis ouverture dans l'éditeur Godot Android.
-Si Godot n'est pas installé dans l'environnement de Claude, le télécharger depuis les versions GitHub de godotengine pour vérifier les scripts sans écran ; sinon vérifier la syntaxe à la relecture.
+Aperçu visuel possible sans téléphone : `xvfb-run` + `--rendering-method gl_compatibility --write-movie`. Si Godot n'est pas installé dans l'environnement de Claude, le télécharger depuis les versions GitHub de godotengine pour vérifier les scripts sans écran ; sinon vérifier la syntaxe à la relecture.

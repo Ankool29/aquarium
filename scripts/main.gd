@@ -126,6 +126,7 @@ func _build_ui() -> void:
 	temp_lbl = _stepper(col, func(k): sim.temp = clampf(sim.temp + k, 18.0, 32.0))
 	flow_lbl = _stepper(col, func(k): sim.flow = clampf(sim.flow + 0.25 * k, 0.25, 3.0))
 	_button(col, "Bac neuf", _new_tank)
+	_button(col, "Voir l'aquarium", func(): get_tree().change_scene_to_file("res://scenes/tank.tscn"))
 
 
 func _chart(parent: Control, t: String, f: String, top: float, danger: float, single := true) -> Chart:
