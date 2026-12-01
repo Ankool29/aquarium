@@ -5,8 +5,9 @@ extends Node2D
 const SAND_H := 72
 const STEP_SECONDS := 600.0              # pas de la chimie : 10 min de jeu
 const SPEEDS := [["x1", 1.0], ["x60", 60.0], ["x600", 600.0], ["x3600", 3600.0]]
-const LIGHT_ON := 9.0                    # heures d'éclairage
-const LIGHT_OFF := 21.0
+const LIGHT_ON := 10.0                   # éclairage de 10 h à 19 h : 9 h (RECHERCHE_EAU : 7 à 9 h avec CO2)
+const LIGHT_OFF := 19.0
+const LAMPS := [["faible", 60.0], ["moyen", 120.0], ["fort", 220.0]]   # PAR à la surface, µmol/m²/s
 const FLAKE_SINK := 9.0                  # px / s
 const FLAKE_ROT := 60.0                  # s sur le sable avant de pourrir
 const MAX_FISH := 80
@@ -29,6 +30,13 @@ var shadow_tex: Texture2D
 var male_tex: Array[Texture2D] = []
 var female_tex: Array[Texture2D] = []
 var plant_x: Array[float] = []
+var plants: Array[StemPlant] = []
+var cuttings: Array = []                 # boutures flottantes : [nœuds, x, profondeur]
+var prune_mode := false
+var lamp_i := 1
+var prune_btn: Button
+var co2_btn: Button
+var lamp_btn: Button
 var next_id := 1
 var box_min := Vector3.ZERO              # pondoir (dans l'eau, contre la vitre avant)
 var box_max := Vector3.ZERO
@@ -138,12 +146,24 @@ func _build_decor(w: float) -> void:
 	sand.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(sand)
 
-	var plant: Texture2D = load("res://art/plant.png")
-	for p in [[0.10, 380.0], [0.58, 370.0], [0.86, 360.0], [0.26, 190.0]]:
-		_decor(plant, w * p[0], p[1], 6.0)
-		plant_x.append(w * p[0])
+	var leaves: Array[Texture2D] = [load("res://art/rotala/leaf_0.png"), load("res://art/rotala/leaf_3.png"), load("res://art/rotala/leaf_10.png")]
+	for p in [[0.10, 340.0, 7], [0.58, 330.0, 8], [0.86, 320.0, 7], [0.26, 170.0, 6]]:
+		_add_plant(leaves, w * p[0], p[1], p[2], randf_range(8.0, 14.0))
 	_decor(load("res://art/rock.png"), w * 0.70, 80.0, 14.0)
 	bubble_src = Vector3(w * 0.93, 0.0, 330.0)
+
+
+func _add_plant(leaves: Array[Texture2D], x: float, d: float, n_stems: int, height: float) -> StemPlant:
+	var pl := StemPlant.new()
+	pl.view = view
+	pl.tank = self
+	pl.base_x = x
+	pl.depth = d
+	add_child(pl)
+	pl.setup(leaves, n_stems, height)
+	plants.append(pl)
+	plant_x.append(x)
+	return pl
 
 
 func _decor(tex: Texture2D, x: float, d: float, sink: float) -> void:
@@ -190,9 +210,18 @@ func _build_hud() -> void:
 	_btn(bar, "Changer 25 % d'eau", func(): water.change_water(0.25))
 	_btn(bar, "Tests d'eau", _toggle_tests)
 	_btn(bar, "Banc d'essai", func(): get_tree().change_scene_to_file("res://scenes/main.tscn"))
+	var bar2 := HBoxContainer.new()
+	bar2.position = Vector2(170, 64)
+	bar2.add_theme_constant_override("separation", 8)
+	layer.add_child(bar2)
+	prune_btn = _btn(bar2, "", _toggle_prune)
+	_btn(bar2, "Engrais", _fertilize)
+	co2_btn = _btn(bar2, "", _toggle_co2)
+	lamp_btn = _btn(bar2, "", _next_lamp)
+	_btn(bar2, "Jeter les boutures", func(): cuttings.clear())
 
-	hud_pop = _label(layer, Vector2(14, 66))
-	hud_msg = _label(layer, Vector2(14, 96))
+	hud_pop = _label(layer, Vector2(14, 120))
+	hud_msg = _label(layer, Vector2(14, 150))
 	hud_test = _label(layer, Vector2(view.size.x - 300, 70))
 	hud_test.visible = false
 	hud_info = _label(layer, Vector2(14, view.size.y - 245))
@@ -227,6 +256,25 @@ func _btn(parent: Control, text: String, cb: Callable) -> Button:
 
 func _next_speed() -> void:
 	speed_i = (speed_i + 1) % SPEEDS.size()
+
+
+func _toggle_prune() -> void:
+	prune_mode = not prune_mode
+	if prune_mode:
+		message("Taille : touche une tige à l'endroit où couper. Touche le sable pour replanter une bouture.")
+
+
+func _fertilize() -> void:
+	water.fertilize()
+	message("Engrais ajouté : nitrates, phosphates, potassium, fer.")
+
+
+func _toggle_co2() -> void:
+	water.co2_on = not water.co2_on
+
+
+func _next_lamp() -> void:
+	lamp_i = (lamp_i + 1) % LAMPS.size()
 
 
 func _toggle_tests() -> void:
@@ -291,6 +339,8 @@ func feed() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch and event.pressed:
+		if _touch_plants(event.position):
+			return
 		selected = null
 		var best := 90.0
 		for g in fishes:
@@ -298,6 +348,41 @@ func _unhandled_input(event: InputEvent) -> void:
 			if d < best:
 				best = d
 				selected = g
+
+
+## Taille d'une tige, ou replantation d'une bouture sur le sable. Renvoie vrai si le toucher est pris.
+func _touch_plants(at: Vector2) -> bool:
+	var sand_top := view.size.y - SAND_H
+	if at.y >= sand_top and not cuttings.is_empty():
+		var d := clampf((view.size.y - 10.0 - at.y) / (SAND_H - 16.0), 0.0, 1.0) * DepthView.DEPTH
+		var wp := view.unproject(at, d)
+		var c: Array = cuttings.pop_front()
+		var best: StemPlant = null
+		for pl in plants:
+			if absf(pl.base_x - wp.x) < 70.0 and absf(pl.depth - d) < 80.0:
+				best = pl
+		if best == null:
+			best = _add_plant(plants[0].leaf_tex, wp.x, d, 0, 0.0)
+		best.plant_cutting(c[0], wp.x - best.base_x, d - best.depth)
+		message("Bouture replantée : elle s'enracine en une semaine environ.")
+		return true
+	if not prune_mode:
+		return false
+	var hit = null
+	var bd := 26.0
+	for pl in plants:
+		for h in pl.hit_points:
+			var dd: float = at.distance_to(h[0])
+			if dd < bd:
+				bd = dd
+				hit = [pl, h[1], h[2]]
+	if hit == null:
+		return false
+	var top: Array = hit[0].cut(hit[1], hit[2])
+	if not top.is_empty():
+		cuttings.append([top, at.x, hit[0].depth])
+		message("Tige coupée : deux pousses vont partir sous la coupe. La bouture flotte en surface.")
+	return true
 
 
 # --- Services pour le cerveau des guppys -----------------------------------------
@@ -444,6 +529,10 @@ func _process(delta: float) -> void:
 			if not g.dead:
 				mass += g.mass
 		water.biomass = mass
+		var hour_now := fmod(clock / 3600.0, 24.0)
+		water.lights = hour_now >= LIGHT_ON and hour_now < LIGHT_OFF
+		for pl in plants:
+			pl.grow(STEP_SECONDS / 86400.0, water, LAMPS[lamp_i][1])
 		water.step(STEP_SECONDS / 86400.0)
 		for g in fishes.duplicate():
 			g.live(STEP_SECONDS / 3600.0, water)
@@ -563,9 +652,37 @@ func _update_hud(hour: float, delta: float) -> void:
 		box_btn.visible = selected.in_box or (not selected.male and selected.mature)
 	else:
 		hud_info.text = "Touche un poisson pour voir sa fiche."
+	prune_btn.text = "Taille : oui" if prune_mode else "Taille : non"
+	co2_btn.text = "CO2 : oui" if water.co2_on else "CO2 : non"
+	lamp_btn.text = "Lumière : " + str(LAMPS[lamp_i][0])
 	if hud_test.visible:
-		hud_test.text = "Température %.1f °C\npH %.2f\nKH %.1f °d\nNH3 %.3f mg/L\nNO2 %.2f mg/L\nNO3 %.0f mg/L\nO2 %.1f mg/L" % [
-			water.temp, water.ph(), water.kh, water.nh3_free(), water.no2_mg(), water.no3_mg(), water.o2]
+		var stems := 0
+		var rate := 0.0
+		var lim := ""
+		for pl in plants:
+			stems += pl.live_stems()
+			rate = maxf(rate, pl.rate_avg)
+			if pl.limit != "":
+				lim = pl.limit
+		hud_test.text = "Température %.1f °C\npH %.2f\nKH %.1f °d\nNH3 %.3f mg/L\nNO2 %.2f mg/L\nNO3 %.0f mg/L\nPO4 %.2f mg/L\nK %.1f mg/L\nFe %.2f mg/L\nO2 %.1f mg/L\nCO2 %.0f mg/L\n\nPlantes : %d tiges\npousse %.1f cm/jour\nfreinées par : %s" % [
+			water.temp, water.ph(), water.kh, water.nh3_free(), water.no2_mg(), water.no3_mg(), water.po4, water.k, water.fe,
+			water.o2, water.co2, stems, rate, lim if lim != "" else "rien"]
+
+
+## Bouture flottante : une tige couchée sous la surface, qui dérive doucement.
+func _draw_cutting(c: Array) -> void:
+	var t := Time.get_ticks_msec() / 1000.0
+	var x: float = c[1] + sin(t * 0.3 + c[1]) * 20.0
+	var p := view.project(Vector3(x, StemPlant.SURFACE_H - 6.0, 40.0))
+	var tex: Texture2D = plants[0].leaf_tex[0]
+	var n: int = c[0].size()
+	var len := 0.0
+	for nd in c[0]:
+		len += nd.len * StemPlant.PX_PER_CM
+	draw_line(p, p + Vector2(len, 0), Color(0.32, 0.45, 0.2), 2.0)
+	for i in n:
+		var q := p + Vector2(len * (i + 1) / float(n), 0)
+		draw_texture_rect(tex, Rect2(q - Vector2(10, 8), Vector2(20, 10)), false, Color(1, 1, 1, 0.9))
 
 
 func _draw() -> void:
@@ -577,6 +694,8 @@ func _draw() -> void:
 		var r: float = bb[2] * view.scale(bb[0].z)
 		draw_arc(p, r, 0, TAU, 12, Color(0.85, 0.95, 1.0, 0.6), 1.0, false)
 		draw_rect(Rect2(p + Vector2(-r * 0.5, -r * 0.6).round(), Vector2(1, 1)), Color(1, 1, 1, 0.8))
+	for c in cuttings:
+		_draw_cutting(c)
 	if selected:
 		draw_arc(selected.position, 46.0 * selected.scale.x, 0, TAU, 32, Color(1, 1, 1, 0.5), 1.5, true)
 	# pondoir : boîte transparente suspendue contre la vitre avant
