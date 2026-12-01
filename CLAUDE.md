@@ -39,6 +39,7 @@ Godot 4.7, GDScript, écran en paysage, cible mobile (Galaxy S25 Ultra), rendu 2
 - `docs/RECHERCHE_EAU.md` : chiffres sourcés pour l'eau, le substrat et la lumière.
 - `docs/RECHERCHE_PLANTE.md` : Rotala : croissance, taille, couleur, carences, photosynthèse, sourcés.
 - `docs/RECHERCHE_INVERTEBRES_ALGUES.md` : crevette Neocaridina, planorbe, algues, sourcés.
+- `docs/RECHERCHE_COULEURS.md` : génétique des couleurs des crevettes, gènes des souches domestiques de guppy, sourcés.
 - `docs/RECHERCHE_GUPPY.md` : eau, corps, reproduction, comportement et génétique du guppy, sourcés.
 - `docs/ETAPEx.md` : cahiers d'étape. Lis seulement le cahier de l'étape en cours.
 
