@@ -42,6 +42,8 @@ var molt_t := 0.0
 var mass := 0.1
 
 var frames: Array[Texture2D] = []
+var walk: Array = []             # crevette : 8 directions × 8 images de marche (PixelLab)
+var walk_t := randf() * 8.0
 var sprite: Sprite2D
 var mat: ShaderMaterial
 const FRAME_BY_SECTOR := [0, 7, 2, 5, 4, 3, 6, 1]
@@ -67,8 +69,9 @@ func _grow(days: float) -> void:
 	mature = age >= (SHRIMP_MATURE if kind == Kind.SHRIMP else SNAIL_MATURE)
 
 
-func setup(textures: Array[Texture2D]) -> void:
+func setup(textures: Array[Texture2D], walk_frames: Array = []) -> void:
 	frames = textures
+	walk = walk_frames
 	sprite = Sprite2D.new()
 	sprite.texture = frames[0]
 	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -125,7 +128,12 @@ func _draw_me(move: Vector3) -> void:
 	if flat.length() > 0.05:
 		yaw = rotate_toward(yaw, atan2(flat.y, flat.x), 4.0 * get_process_delta_time())
 	var sector := int(round(wrapf(rad_to_deg(yaw), 0.0, 360.0) / 45.0)) % 8
-	sprite.texture = frames[FRAME_BY_SECTOR[sector]]
+	var dir: int = FRAME_BY_SECTOR[sector]
+	sprite.texture = frames[dir]
+	if not walk.is_empty() and not dead:
+		# pattes : 10 images/s en marche, 3 images/s en broutant (elle trie le sol avec ses pattes)
+		walk_t += get_process_delta_time() * (10.0 if move.length() > 0.0 else 3.0)
+		sprite.texture = walk[dir][int(walk_t) % 8]
 	# sur une vitre, l'escargot monte ou descend : on tourne le profil dans le sens de la marche
 	sprite.rotation = 0.0
 	if kind == Kind.SNAIL and absf(move.y) > Vector2(move.x, move.z).length():

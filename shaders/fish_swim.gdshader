@@ -30,6 +30,16 @@ uniform float blue_base = 0.0;
 uniform float seed = 0.0;           // motifs propres à chaque poisson
 uniform float gravid = 0.0;         // femelle gestante : ventre plus rond
 uniform int view_mode = 0;          // 0 profil, 1 de dos, 2 de face
+// --- virage (étape 6 bis) : passage d'une vue à la voisine par tramage, pixel par pixel ---
+uniform sampler2D tex_b : filter_nearest;
+uniform float blend = 0.0;          // 0 = seulement la vue principale, 0,5 = moitié-moitié à la frontière
+
+float bayer4(vec2 p) {
+	int x = int(mod(p.x, 4.0));
+	int y = int(mod(p.y, 4.0));
+	int m[16] = int[](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
+	return (float(m[y * 4 + x]) + 0.5) / 16.0;
+}
 
 vec3 rgb2hsv(vec3 c) {
 	vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
@@ -75,8 +85,8 @@ void fragment() {
 	vec2 d = max(fwidth(p), vec2(1e-4));
 	p = seam + clamp((p - seam) / d, -0.5, 0.5);
 	vec2 uv = p / tex_size;
-	vec4 c = texture(TEXTURE, uv);
 	vec2 px = floor(p);
+	vec4 c = bayer4(px) < blend ? texture(tex_b, uv) : texture(TEXTURE, uv);
 
 	// --- couleurs du mâle selon les gènes ---
 	if (recolor > 0.0) {

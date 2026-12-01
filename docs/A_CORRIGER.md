@@ -9,3 +9,4 @@ Défauts connus, mis à jour au fil de l'eau.
 - Étape 6 : crevettes et escargots se croisent sans s'éviter ; ils marchent en ligne droite vers un point de plante ou de roche, parfois un peu au-dessus de la feuille réelle.
 - Étape 6 : les escargots ne mangent pas encore les feuilles mortes des plantes ; les algues ne se voient que sur la vitre avant, la roche et le sable (pas sur les feuilles).
 - Étape 6 : vitesses des algues et du broutage = choix de jeu à régler en jouant.
+- Étape 6 bis : les images de marche des crevettes varient un peu de teinte d'une image à l'autre (génération PixelLab) ; l'escargot n'est pas animé.

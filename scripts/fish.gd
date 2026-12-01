@@ -124,10 +124,15 @@ func _sink(delta: float) -> void:
 
 
 func _draw_fish() -> void:
-	var deg := wrapf(rad_to_deg(yaw), 0.0, 360.0)
-	var sector := int(round(deg / 45.0)) % 8
-	var frame: int = frame_by_sector[sector]
-	sprite.texture = frames[frame]
+	# vue principale = secteur de 45° le plus proche ; près de la frontière, on trame avec la vue voisine
+	var f := wrapf(rad_to_deg(yaw), 0.0, 360.0) / 45.0
+	var sector := int(round(f)) % 8
+	var frac: float = f - roundf(f)                     # -0,5 à 0,5
+	var other := (sector + (1 if frac > 0.0 else 7)) % 8
+	var bl := 0.5 * smoothstep(0.2, 0.5, absf(frac))
+	sprite.texture = frames[frame_by_sector[sector]]
+	mat.set_shader_parameter("tex_b", frames[frame_by_sector[other]])
+	mat.set_shader_parameter("blend", 0.0 if dead else bl)
 	var side := absf(cos(yaw))                  # 1 de profil, 0 de face / de dos
 	var facing_right := cos(yaw) >= 0.0
 	mat.set_shader_parameter("tail_dir", 1.0 if facing_right else -1.0)
@@ -137,7 +142,9 @@ func _draw_fish() -> void:
 	mat.set_shader_parameter("sigmoid", sigmoid * side)
 	var pitch := clampf(vy / maxf(speed + 10.0, 10.0), -1.0, 1.0) * 0.28 * side
 	sprite.rotation = -pitch if facing_right else pitch
-	sprite.scale.x = 0.72 if (foreshorten and sector % 2 == 1) else 1.0
+	var sx_a := 0.72 if (foreshorten and sector % 2 == 1) else 1.0
+	var sx_b := 0.72 if (foreshorten and other % 2 == 1) else 1.0
+	sprite.scale.x = lerpf(sx_a, sx_b, bl)
 	# 0 : profil ou trois-quarts ; 1 : de dos (on voit surtout la queue) ; 2 : de face (surtout le corps)
 	mat.set_shader_parameter("view_mode", 1 if sector == 2 else (2 if sector == 6 else 0))
 	if dead:

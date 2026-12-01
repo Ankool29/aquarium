@@ -54,6 +54,7 @@ var clutches: Array = []                 # pontes de planorbe : [position, œufs
 var algae := Algae.new()
 var shrimp_tex: Array[Texture2D] = []
 var snail_tex: Array[Texture2D] = []
+var shrimp_walk: Array = []
 var sel_critter: Critter
 var eaten_shrimp := 0
 var glass_mat: ShaderMaterial
@@ -105,6 +106,8 @@ func _ready() -> void:
 	# Équipe de nettoyage : 10 crevettes Neocaridina et 2 planorbes (souvent arrivés avec les plantes)
 	shrimp_tex = _frames("res://art/shrimp/rot_%d.png")
 	snail_tex = _frames("res://art/snail/rot_%d.png")
+	for d in 8:
+		shrimp_walk.append(_frames("res://art/shrimp/walk_" + str(d) + "_%d.png"))
 	for i in 10:
 		_spawn_critter(Critter.Kind.SHRIMP, randf_range(90.0, 200.0), i < 4, Vector3(randf_range(100, w - 100), 0, randf_range(40, 360)))
 	for i in 2:
@@ -148,7 +151,10 @@ func _spawn_critter(k: Critter.Kind, age_days: float, is_male: bool, at: Vector3
 	c.init(k, age_days, is_male)
 	c.pos = at
 	add_child(c)
-	c.setup(shrimp_tex if k == Critter.Kind.SHRIMP else snail_tex)
+	if k == Critter.Kind.SHRIMP:
+		c.setup(shrimp_tex, shrimp_walk)
+	else:
+		c.setup(snail_tex)
 	critters.append(c)
 	return c
 
