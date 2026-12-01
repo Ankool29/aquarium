@@ -10,6 +10,7 @@ uniform float amplitude = 2.5;      // en pixels du sprite, au bout de la queue
 uniform float tail_dir = 1.0;       // 1 : queue à gauche (poisson vers la droite), -1 : queue à droite
 uniform float head_x = 0.74;        // début de la tête, de 0 (queue) à 1 (museau)
 uniform float wave_len = 0.6;       // longueur d'onde, en largeur de sprite
+uniform float sigmoid = 0.0;      // parade : corps courbé en S qui tremble
 uniform float fan = 0.0;            // battement de la nageoire caudale (ouverture), 0 à 1
 
 void fragment() {
@@ -18,6 +19,7 @@ void fragment() {
 	float w = smoothstep(head_x, 0.1, x);
 	float k = 6.2831 / wave_len;
 	p.y -= amplitude * w * w * sin(k * x + phase);
+	p.y -= sigmoid * (3.5 * sin(6.2831 * x - 0.6) + 0.6 * sin(phase * 3.0)) * smoothstep(0.95, 0.6, x);
 	// la caudale s'ouvre et se referme légèrement (étirement vertical autour du milieu)
 	float tail = smoothstep(0.42, 0.12, x);
 	p.y = mix(p.y, tex_size.y * 0.5 + (p.y - tex_size.y * 0.5) / (1.0 + 0.08 * fan * sin(phase * 0.5)), tail);

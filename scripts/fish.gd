@@ -2,15 +2,14 @@ class_name Fish
 extends Node2D
 ## Un poisson qui nage en 2.5D : position (x, hauteur, profondeur), cap qui tourne en douceur,
 ## 8 vues PixelLab choisies selon le cap (le demi-tour passe par la vue de face ou de dos),
-## corps qui ondule par shader, ombre sur le sable, taille et brume selon la profondeur.
+## corps qui ondule par shader, ombre sur le sable, taille et voile selon la profondeur.
+## Le « cerveau » (classe fille) choisit les buts via decide() ; ce script s'occupe du mouvement.
 
 const MAX_SPEED := 95.0          # px / s en nage rapide
 const CRUISE := 42.0
 const ACCEL := 60.0
 const TURN_RATE := 3.2           # rad / s à faible vitesse
 const ARRIVE := 70.0
-# vue PixelLab pour chaque secteur de 45° du cap (0 = vers la droite, sens horaire vu de dessus)
-const FRAME_BY_SECTOR := [0, 7, 2, 5, 4, 3, 6, 1]
 
 var view: DepthView
 var bounds_min := Vector3(70, 40, 30)
@@ -24,6 +23,12 @@ var speed_goal := CRUISE
 var pause_left := 0.0
 var phase := 0.0
 var effort := 0.0                # 0 = glisse, 1 = nage à fond
+var body_scale := 1.0            # taille du poisson (mâle plus petit que la femelle)
+var vigor := 1.0                 # 1 = en forme ; plus bas, nage molle
+var sigmoid := 0.0               # parade en S (0 à 1)
+var dead := false
+# vue PixelLab pour chaque secteur de 45° du cap (0 = vers la droite, sens horaire vu de dessus)
+var frame_by_sector := [0, 7, 2, 5, 4, 3, 6, 1]
 
 var frames: Array[Texture2D] = []
 var sprite: Sprite2D
@@ -47,23 +52,36 @@ func setup(textures: Array[Texture2D], shadow_tex: Texture2D) -> void:
 	shadow.z_as_relative = false
 	shadow.z_index = -8
 	add_child(shadow)
-	_pick_target()
+	decide()
 
 
-func go_to(screen: Vector2) -> void:
-	var p := view.unproject(screen, pos.z)
+## Choix d'un nouveau but ; remplacé par le cerveau de chaque espèce.
+func decide() -> void:
+	wander(bounds_min, bounds_max, CRUISE)
+
+
+func wander(lo: Vector3, hi: Vector3, spd: float) -> void:
+	target = Vector3(randf_range(lo.x, hi.x), randf_range(lo.y, hi.y), randf_range(lo.z, hi.z))
+	speed_goal = randf_range(spd * 0.6, spd * 1.4)
+
+
+func go_to_world(p: Vector3, spd: float) -> void:
 	target = p.clamp(bounds_min, bounds_max)
-	speed_goal = MAX_SPEED
+	speed_goal = spd
 	pause_left = 0.0
 
 
-func _pick_target() -> void:
-	target = Vector3(randf_range(bounds_min.x, bounds_max.x), randf_range(bounds_min.y, bounds_max.y),
-			randf_range(bounds_min.z, bounds_max.z))
-	speed_goal = randf_range(CRUISE * 0.6, CRUISE * 1.4)
+## Appelé à chaque image avant le mouvement (cerveau).
+func think(_delta: float) -> void:
+	pass
 
 
 func _process(delta: float) -> void:
+	think(delta)
+	if dead:
+		_sink(delta)
+		_draw_fish()
+		return
 	var to := target - pos
 	var flat := Vector2(to.x, to.z)
 	var dist := to.length()
@@ -71,20 +89,18 @@ func _process(delta: float) -> void:
 	if pause_left > 0.0:
 		pause_left -= delta
 		if pause_left <= 0.0:
-			_pick_target()
+			decide()
 	elif dist < 14.0:
 		if randf() < 0.45:
 			pause_left = randf_range(0.8, 3.0)
 		else:
-			_pick_target()
+			decide()
 	else:
-		want = speed_goal * minf(dist / ARRIVE, 1.0)
-		# le cap tourne vers le but, plus vite quand le poisson va lentement
+		want = speed_goal * minf(dist / ARRIVE, 1.0) * lerpf(0.35, 1.0, vigor)
 		if flat.length() > 4.0:
 			var goal_yaw := atan2(flat.y, flat.x)
 			var rate := TURN_RATE * lerpf(1.0, 0.55, minf(speed / MAX_SPEED, 1.0))
 			yaw = rotate_toward(yaw, goal_yaw, rate * delta)
-			# il ralentit pour tourner serré
 			want *= lerpf(0.45, 1.0, (cos(angle_difference(yaw, goal_yaw)) + 1.0) * 0.5)
 	var prev := speed
 	speed = move_toward(speed, want, ACCEL * delta)
@@ -92,35 +108,44 @@ func _process(delta: float) -> void:
 	pos += Vector3(cos(yaw), 0.0, sin(yaw)) * speed * delta + Vector3(0, vy * delta, 0)
 	pos = pos.clamp(bounds_min, bounds_max)
 
-	# effort de nage : fort quand il accélère, faible quand il glisse
 	var accel := (speed - prev) / maxf(delta, 0.001)
 	effort = lerpf(effort, clampf(0.25 + speed / MAX_SPEED * 0.6 + accel / ACCEL * 0.5, 0.15, 1.0), 4.0 * delta)
-	phase += delta * (4.0 + effort * 9.0)
+	phase += delta * (4.0 + effort * 9.0 + sigmoid * 14.0) * lerpf(0.5, 1.0, vigor)
 	_draw_fish()
+
+
+## Poisson mort : il se couche sur le flanc et coule lentement.
+func _sink(delta: float) -> void:
+	speed = 0.0
+	effort = 0.0
+	yaw = 0.0 if cos(yaw) >= 0.0 else PI
+	pos.y = maxf(pos.y - 25.0 * delta, 6.0)
 
 
 func _draw_fish() -> void:
 	var deg := wrapf(rad_to_deg(yaw), 0.0, 360.0)
 	var sector := int(round(deg / 45.0)) % 8
-	var frame: int = FRAME_BY_SECTOR[sector]
+	var frame: int = frame_by_sector[sector]
 	sprite.texture = frames[frame]
 	var side := absf(cos(yaw))                  # 1 de profil, 0 de face / de dos
 	var facing_right := cos(yaw) >= 0.0
 	mat.set_shader_parameter("tail_dir", 1.0 if facing_right else -1.0)
-	mat.set_shader_parameter("amplitude", (0.8 + effort * 3.4) * side)
+	mat.set_shader_parameter("amplitude", (0.8 + effort * 3.4) * side * vigor)
 	mat.set_shader_parameter("fan", effort)
 	mat.set_shader_parameter("phase", -phase * 2.0)
-	# inclinaison quand il monte ou descend (seulement de profil)
+	mat.set_shader_parameter("sigmoid", sigmoid * side)
 	var pitch := clampf(vy / maxf(speed + 10.0, 10.0), -1.0, 1.0) * 0.28 * side
 	sprite.rotation = -pitch if facing_right else pitch
+	if dead:
+		sprite.rotation = PI if facing_right else -PI    # ventre en l'air
+		sprite.modulate = Color(0.75, 0.75, 0.72)
 
-	var s := view.scale(pos.z)
+	var s := view.scale(pos.z) * body_scale
 	scale = Vector2(s, s)
 	position = view.project(pos)
 	z_index = view.order(pos.z)
 	mat.set_shader_parameter("fog", view.fog(pos.z))
 
-	# ombre : sur le sable, plus nette et plus sombre quand le poisson est près du fond
 	var near := 1.0 - clampf(pos.y / 450.0, 0.0, 1.0)
 	shadow.position = Vector2(position.x, view.floor_y(pos.z) - 2.0)
 	shadow.scale = Vector2(s * lerpf(1.3, 0.8, near), s * 0.5)

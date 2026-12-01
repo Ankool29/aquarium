@@ -20,12 +20,15 @@ Godot 4.7, GDScript, écran en paysage, cible mobile (Galaxy S25 Ultra), rendu 2
 - `scripts/main.gd` : banc d'essai de l'étape 1 (courbes, vitesses du temps, boutons). Scène : `scenes/main.tscn`.
 - `scripts/depth_view.gd` (`DepthView`) : projection 2.5D (x, hauteur, profondeur) -> écran, échelle, voile d'eau, ordre d'affichage.
 - `scripts/fish.gd` (`Fish`) : nage 3D d'un poisson (cap qui tourne, 8 vues PixelLab dans `art/guppy/`, effort, inclinaison, ombre), pilote `shaders/fish_swim.gdshader` (ondulation + rendu net à toute échelle). Décor : `shaders/pixel_sharp.gdshader`.
-- `scripts/tank.gd` : scène du bac (étape 2) : fond `shaders/water.gdshader`, décor à plusieurs profondeurs, sable, roche, plantes, bulles, toucher = le poisson vient voir. Scène principale : `scenes/tank.tscn`. Sprites PixelLab dans `art/`.
+- `scripts/guppy.gd` (`Guppy`, hérite de `Fish`) : besoins (faim, santé selon l'eau) et comportement par priorités (surface, nourriture, repos, poursuite et parade, banc). Sprites femelle dans `art/guppy_f/` (vues de face et de dos inversées).
+- `scripts/tank.gd` : le bac vivant : chimie `WaterSim`, horloge et vitesses, jour et nuit, nourriture, guppys, interface (nourrir, eau, tests, poisson sélectionné), décor, bulles. Scène principale : `scenes/tank.tscn`. Sprites PixelLab dans `art/`.
+- `tools/test_guppy.gd` : deux semaines de bac en accéléré sans écran (`godot --headless --fixed-fps 60 --script res://tools/test_guppy.gd`).
 - `tools/test_water.gd` : vérification des critères de l'eau sans écran (`godot --headless --script res://tools/test_water.gd`).
 
 ## Ailleurs
 - `docs/CONCEPTION.md` : décisions de conception.
 - `docs/RECHERCHE_EAU.md` : chiffres sourcés pour l'eau, le substrat et la lumière.
+- `docs/RECHERCHE_GUPPY.md` : eau, corps, reproduction, comportement et génétique du guppy, sourcés.
 - `docs/ETAPEx.md` : cahiers d'étape. Lis seulement le cahier de l'étape en cours.
 
 ## Test

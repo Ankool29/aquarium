@@ -125,6 +125,16 @@ func feed(grams: float) -> void:
 	waste += mg - eaten
 
 
+## Nourriture effectivement mangée par les poissons (mg).
+func eat(mg: float) -> void:
+	tan += FOOD_TAN * mg / volume
+
+
+## Restes ou cadavre qui vont se décomposer (mg de matière).
+func add_waste(mg: float) -> void:
+	waste += mg
+
+
 func add_ammonia(mg_n_per_l: float) -> void:
 	tan += mg_n_per_l
 
