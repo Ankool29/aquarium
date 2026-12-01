@@ -80,6 +80,7 @@ func _build_decor(w: float) -> void:
 	wm.shader = load("res://shaders/water.gdshader")
 	wm.set_shader_parameter("screen", view.size)
 	bg.material = wm
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE   # sinon le fond avale les touchers
 	add_child(bg)
 
 	var sand := TextureRect.new()
@@ -90,6 +91,7 @@ func _build_decor(w: float) -> void:
 	sand.position = Vector2(0, view.size.y - SAND_H)
 	sand.size = Vector2(w, SAND_H)
 	sand.z_index = -9
+	sand.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(sand)
 
 	var plant: Texture2D = load("res://art/plant.png")
@@ -183,7 +185,7 @@ func feed() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch and event.pressed:
 		selected = null
-		var best := 70.0
+		var best := 90.0
 		for g in fishes:
 			var d := g.position.distance_to(event.position)
 			if d < best:
