@@ -20,9 +20,12 @@ Godot 4.7, GDScript, écran en paysage, cible mobile (Galaxy S25 Ultra), rendu 2
 - `scripts/main.gd` : banc d'essai de l'étape 1 (courbes, vitesses du temps, boutons). Scène : `scenes/main.tscn`.
 - `scripts/depth_view.gd` (`DepthView`) : projection 2.5D (x, hauteur, profondeur) -> écran, échelle, voile d'eau, ordre d'affichage.
 - `scripts/fish.gd` (`Fish`) : nage 3D d'un poisson (cap qui tourne, 8 vues PixelLab dans `art/guppy/`, effort, inclinaison, ombre), pilote `shaders/fish_swim.gdshader` (ondulation + rendu net à toute échelle). Décor : `shaders/pixel_sharp.gdshader`.
-- `scripts/guppy.gd` (`Guppy`, hérite de `Fish`) : besoins (faim, santé selon l'eau) et comportement par priorités (surface, nourriture, repos, poursuite et parade, banc). Sprites femelle dans `art/guppy_f/` (vues de face et de dos inversées).
-- `scripts/tank.gd` : le bac vivant : chimie `WaterSim`, horloge et vitesses, jour et nuit, nourriture, guppys, interface (nourrir, eau, tests, poisson sélectionné), décor, bulles. Scène principale : `scenes/tank.tscn`. Sprites PixelLab dans `art/`.
-- `tools/test_guppy.gd` : deux semaines de bac en accéléré sans écran (`godot --headless --fixed-fps 60 --script res://tools/test_guppy.gd`).
+- `scripts/genome.gd` (`Genome`) : génome du guppy (X/Y, gènes liés au sexe exprimés chez le mâle, récessifs de fond, caractères à plusieurs gènes, charge de consanguinité), croisement, phénotype en clair, génotype.
+- `scripts/guppy.gd` (`Guppy`, hérite de `Fish`) : besoins, santé selon l'eau, comportement, croissance, maturité, accouplement, réserve de sperme, gestation, couleurs du shader selon les gènes. Sprites femelle (et alevins) dans `art/guppy_f/`.
+- `scripts/tank.gd` : le bac vivant : chimie `WaterSim`, horloge et vitesses, jour et nuit, nourriture, fondateurs, choix de la femelle (`try_mate`), naissances, alevins mangés, pondoir, fiche du poisson (gènes, pondoir, retirer), décor, bulles. Scène principale : `scenes/tank.tscn`. Sprites PixelLab dans `art/`.
+- `tools/test_guppy.gd` : bac en accéléré sans écran, population et phénotypes (`godot --headless --fixed-fps 60 --script res://tools/test_guppy.gd -- 150`).
+- `tools/test_genome.gd` : hérédité (Y vers les fils, échanges X-Y, proportions mendéliennes).
+- `tools/test_touch.gd` : toucher un poisson (avec `xvfb-run` et une fenêtre 1280x720).
 - `tools/test_water.gd` : vérification des critères de l'eau sans écran (`godot --headless --script res://tools/test_water.gd`).
 
 ## Ailleurs

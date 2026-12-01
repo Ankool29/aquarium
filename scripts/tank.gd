@@ -1,14 +1,17 @@
 extends Node2D
-## Étape 3 : le bac vivant. Plusieurs guppys, eau simulée (WaterSim), nourriture, jour et nuit.
+## Le bac vivant : eau simulée (WaterSim), guppys (comportement, génétique, reproduction),
+## nourriture, jour et nuit, pondoir, interface.
 
 const SAND_H := 72
 const STEP_SECONDS := 600.0              # pas de la chimie : 10 min de jeu
-const SPEEDS := [["x1", 1.0], ["x60", 60.0], ["x600", 600.0]]
+const SPEEDS := [["x1", 1.0], ["x60", 60.0], ["x600", 600.0], ["x3600", 3600.0]]
 const LIGHT_ON := 9.0                    # heures d'éclairage
 const LIGHT_OFF := 21.0
-const FLAKES_PER_MEAL := 15
 const FLAKE_SINK := 9.0                  # px / s
 const FLAKE_ROT := 60.0                  # s sur le sable avant de pourrir
+const MAX_FISH := 80
+const CANNIBAL := 0.0012                 # par adulte libre et par heure (choix de jeu)
+const PLANT_COVER := 0.4                 # part des attaques évitées grâce aux plantes (choix de jeu)
 
 var view := DepthView.new()
 var water := WaterSim.new()
@@ -23,40 +26,59 @@ var speed_i := 0
 var night := false
 var selected: Guppy
 var shadow_tex: Texture2D
+var male_tex: Array[Texture2D] = []
+var female_tex: Array[Texture2D] = []
+var plant_x: Array[float] = []
+var next_id := 1
+var box_min := Vector3.ZERO              # pondoir (dans l'eau, contre la vitre avant)
+var box_max := Vector3.ZERO
+var free_min := Vector3(70, 40, 30)
+var free_max := Vector3(1210, 560, 370)
+var eaten_fry := 0
+var show_genes := false
+var msg_t := 0.0
 
 var light: CanvasModulate
 var hud_time: Label
+var hud_pop: Label
 var hud_info: Label
 var hud_test: Label
+var hud_msg: Label
 var speed_btn: Button
+var card_bar: HBoxContainer
+var box_btn: Button
+var genes_btn: Button
 
 
 func _ready() -> void:
 	view.size = get_viewport_rect().size
 	view.sand_h = SAND_H
 	var w := view.size.x
+	free_max = Vector3(w - 70.0, 560.0, 370.0)
+	box_min = Vector3(w - 330.0, 390.0, 15.0)
+	box_max = Vector3(w - 110.0, 545.0, 70.0)
 	_build_decor(w)
 	shadow_tex = _shadow_texture()
+	male_tex = _frames("res://art/guppy/rot_%d.png")
+	female_tex = _frames("res://art/guppy_f/rot_%d.png")
 
-	# eau déjà cyclée (bactéries d'un filtre mûr), quelques jours pour se stabiliser
 	water.reset()
 	water.seed_mature_media()
 	for i in 3 * 144:
 		water.step(1.0 / 144.0)
 
-	var male_tex := _frames("res://art/guppy/rot_%d.png")
-	var female_tex := _frames("res://art/guppy_f/rot_%d.png")
-	for i in 6:
-		var g := Guppy.new()
-		g.view = view
-		g.tank = self
-		g.bounds_max = Vector3(w - 70.0, 560.0, 370.0)
-		g.init(i < 3)
-		g.pos = Vector3(randf_range(200, w - 200), randf_range(200, 450), randf_range(60, 340))
-		g.yaw = randf() * TAU
-		add_child(g)
-		g.setup(male_tex if g.male else female_tex, shadow_tex)
-		fishes.append(g)
+	# Fondateurs : trois mâles de souches différentes, trois femelles porteuses de gènes cachés
+	var founders := [
+		Genome.founder(true, ["Grt"], ["Ssb", "Sst"], []),             # Snakeskin vert
+		Genome.founder(true, [], ["Rdt", "Bcp"], ["b"]),                # Tuxedo queue rouge, blond caché
+		Genome.founder(true, [], ["Var"], ["g"]),                       # bleu tacheté, doré caché
+		Genome.founder(false, ["Rdt"], [], ["b"]),                      # porte queue rouge, blond caché
+		Genome.founder(false, ["Var", "Grt"], [], ["g", "a"]),          # porte taches et vert, doré et albinos cachés
+		Genome.founder(false, ["Bcp"], [], ["r", "b"]),                 # porte Tuxedo, bleu et blond cachés
+	]
+	for g in founders:
+		var f := _spawn(g, randf_range(180.0, 240.0), Vector3(randf_range(200, w - 200), randf_range(200, 450), randf_range(60, 340)))
+		f.health = 1.0
 
 	light = CanvasModulate.new()
 	add_child(light)
@@ -68,6 +90,23 @@ func _frames(pattern: String) -> Array[Texture2D]:
 	for i in 8:
 		t.append(load(pattern % i))
 	return t
+
+
+func _spawn(g: Genome, age_days: float, at: Vector3) -> Guppy:
+	var f := Guppy.new()
+	f.id = next_id
+	next_id += 1
+	f.view = view
+	f.tank = self
+	f.bounds_min = free_min
+	f.bounds_max = free_max
+	f.init_genome(g, age_days)
+	f.pos = at.clamp(free_min, free_max)
+	f.yaw = randf() * TAU
+	add_child(f)
+	f.setup_look(shadow_tex)
+	fishes.append(f)
+	return f
 
 
 # --- Décor ---------------------------------------------------------------------
@@ -95,10 +134,9 @@ func _build_decor(w: float) -> void:
 	add_child(sand)
 
 	var plant: Texture2D = load("res://art/plant.png")
-	_decor(plant, w * 0.10, 380.0, 6.0)
-	_decor(plant, w * 0.58, 370.0, 6.0)
-	_decor(plant, w * 0.86, 360.0, 6.0)
-	_decor(plant, w * 0.26, 190.0, 8.0)
+	for p in [[0.10, 380.0], [0.58, 370.0], [0.86, 360.0], [0.26, 190.0]]:
+		_decor(plant, w * p[0], p[1], 6.0)
+		plant_x.append(w * p[0])
 	_decor(load("res://art/rock.png"), w * 0.70, 80.0, 14.0)
 	bubble_src = Vector3(w * 0.93, 0.0, 330.0)
 
@@ -148,16 +186,29 @@ func _build_hud() -> void:
 	_btn(bar, "Tests d'eau", _toggle_tests)
 	_btn(bar, "Banc d'essai", func(): get_tree().change_scene_to_file("res://scenes/main.tscn"))
 
-	hud_test = Label.new()
-	hud_test.position = Vector2(view.size.x - 300, 70)
+	hud_pop = _label(layer, Vector2(14, 66))
+	hud_msg = _label(layer, Vector2(14, 96))
+	hud_test = _label(layer, Vector2(view.size.x - 300, 70))
 	hud_test.visible = false
-	hud_test.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
-	layer.add_child(hud_test)
+	hud_info = _label(layer, Vector2(14, view.size.y - 245))
 
-	hud_info = Label.new()
-	hud_info.position = Vector2(14, view.size.y - 110)
-	hud_info.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
-	layer.add_child(hud_info)
+	card_bar = HBoxContainer.new()
+	card_bar.position = Vector2(14, view.size.y - 62)
+	card_bar.add_theme_constant_override("separation", 8)
+	layer.add_child(card_bar)
+	genes_btn = _btn(card_bar, "", _toggle_genes)
+	box_btn = _btn(card_bar, "", _toggle_box)
+	_btn(card_bar, "Retirer du bac", _remove_selected)
+
+
+func _label(layer: CanvasLayer, at: Vector2) -> Label:
+	var l := Label.new()
+	l.position = at
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
+	l.add_theme_constant_override("shadow_offset_x", 1)
+	l.add_theme_constant_override("shadow_offset_y", 1)
+	layer.add_child(l)
+	return l
 
 
 func _btn(parent: Control, text: String, cb: Callable) -> Button:
@@ -177,9 +228,60 @@ func _toggle_tests() -> void:
 	hud_test.visible = not hud_test.visible
 
 
+func _toggle_genes() -> void:
+	show_genes = not show_genes
+
+
+func message(t: String) -> void:
+	hud_msg.text = t
+	msg_t = 6.0
+
+
+## Mettre la femelle sélectionnée au pondoir, ou en sortir tout ce qui s'y trouve.
+func _toggle_box() -> void:
+	if selected == null:
+		return
+	if selected.in_box:
+		for f in fishes:
+			if f.in_box:
+				_set_box(f, false)
+		message("Pondoir vidé : tout le monde retourne dans le bac.")
+	elif not selected.male:
+		_set_box(selected, true)
+		message("Femelle n°%d au pondoir : ses petits y seront à l'abri." % selected.id)
+
+
+func _set_box(f: Guppy, inside: bool) -> void:
+	f.in_box = inside
+	f.bounds_min = box_min if inside else free_min
+	f.bounds_max = box_max if inside else free_max
+	f.pos = f.pos.clamp(f.bounds_min, f.bounds_max) if not inside else (box_min + box_max) * 0.5
+	f.decide()
+
+
+func _remove_selected() -> void:
+	if selected == null:
+		return
+	fishes.erase(selected)
+	selected.queue_free()
+	message("Poisson n°%d retiré du bac." % selected.id)
+	selected = null
+
+
+## Nourriture proportionnelle à la population (≈ 3 % du poids par jour).
 func feed() -> void:
-	for i in FLAKES_PER_MEAL:
-		flakes.append([Vector3(randf_range(view.size.x * 0.25, view.size.x * 0.75), 560.0, randf_range(60, 300)), 0.0])
+	var mass := 0.0
+	var boxed := false
+	for g in fishes:
+		if not g.dead:
+			mass += g.mass
+			boxed = boxed or g.in_box
+	var n := clampi(int(ceil(mass * 1000.0 * 0.03 / Guppy.FLAKE_MG)), 4, 60)
+	for i in n:
+		flakes.append([Vector3(randf_range(view.size.x * 0.2, view.size.x * 0.7), 560.0, randf_range(80, 300)), 0.0])
+	if boxed:
+		for i in 3:
+			flakes.append([Vector3(randf_range(box_min.x, box_max.x), box_max.y, (box_min.z + box_max.z) * 0.5), 0.0])
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -195,10 +297,16 @@ func _unhandled_input(event: InputEvent) -> void:
 
 # --- Services pour le cerveau des guppys -----------------------------------------
 
-func nearest_flake(p: Vector3):
+func _in_box(p: Vector3) -> bool:
+	return p.x >= box_min.x - 2 and p.x <= box_max.x + 2 and p.z <= box_max.z + 2 and p.y >= box_min.y - 2
+
+
+func nearest_flake(p: Vector3, boxed: bool):
 	var best = null
 	var bd := 900.0                      # la nourriture qui tombe se voit de loin
 	for f in flakes:
+		if _in_box(f[0]) != boxed:
+			continue
 		var d: float = p.distance_to(f[0])
 		if d < bd:
 			bd = d
@@ -219,7 +327,7 @@ func nearest_female(m: Guppy) -> Guppy:
 	var best: Guppy = null
 	var bd := 400.0
 	for g in fishes:
-		if not g.male and not g.dead:
+		if not g.male and not g.dead and g.in_box == m.in_box and not g.is_fry():
 			var d := m.pos.distance_to(g.pos)
 			if d < bd:
 				bd = d
@@ -231,18 +339,100 @@ func school_center(me: Guppy) -> Vector3:
 	var c := Vector3.ZERO
 	var n := 0
 	for g in fishes:
-		if g != me and not g.dead:
+		if g != me and not g.dead and not g.in_box and not g.is_fry():
 			c += g.pos
 			n += 1
 	return c / n if n > 0 else me.pos
+
+
+## La femelle accepte-t-elle ? Elle préfère un mâle orange à grande queue, un mâle nouveau,
+## et elle est bien plus réceptive vierge (Houde ; Rowe ; Evans & Magurran). Coefficients : choix de jeu.
+func try_mate(m: Guppy, f: Guppy, display: bool) -> void:
+	if not m.mature or not f.mature or f.dead or m.dead or m.in_box != f.in_box:
+		return
+	var day := clock / 86400.0
+	var amount := 1.0 - 0.15 * m.genome.inbreeding()      # moins de sperme chez le consanguin
+	if not display:
+		if randf() < 0.3:
+			f.receive(m, amount * 0.3, day)
+		return
+	var p := 0.35 * m.genome.attractiveness()
+	if f.sperm.is_empty():
+		p *= 2.5
+	if day - f.last_mate < 3.0:
+		p *= 0.3
+	var novel := true
+	for s in f.sperm:
+		if s[2] == m.id:
+			novel = false
+	if novel:
+		p *= 1.5
+	if randf() < p:
+		f.receive(m, amount, day)
+
+
+func give_birth(f: Guppy) -> void:
+	var alive := 0
+	for g in fishes:
+		if not g.dead:
+			alive += 1
+	var n := f.brood_size()
+	var room := maxi(MAX_FISH - alive, 0)
+	var born := mini(n, room)
+	for i in born:
+		var s: Array = f.pick_father()
+		var g := Genome.cross(f.genome, s[0])
+		var at := f.pos + Vector3(randf_range(-20, 20), randf_range(-10, 10), randf_range(-15, 15))
+		var baby := _spawn(g, 0.0, at)
+		baby.hunger = 0.0
+		baby.mother_id = f.id
+		baby.father_id = s[2]
+		baby.generation = f.generation + 1
+		if f.in_box:
+			_set_box(baby, true)
+			baby.pos = at.clamp(box_min, box_max)
+	var t := "Naissance : %d alevins de la femelle n°%d" % [born, f.id]
+	if born < n:
+		t += " (%d de plus ne trouvent pas de place)" % (n - born)
+	message(t)
+
+
+func on_death(f: Guppy) -> void:
+	message("Le poisson n°%d est mort (%s)." % [f.id, f.cause])
+
+
+## Une heure de jeu : les adultes libres mangent des alevins, les corps disparaissent.
+func _hourly() -> void:
+	var hunters := 0
+	for g in fishes:
+		if not g.dead and not g.in_box and g.length >= 2.5:
+			hunters += 1
+	var p := hunters * CANNIBAL * (1.0 - PLANT_COVER)
+	var keep: Array[Guppy] = []
+	for g in fishes:
+		var gone := false
+		if not g.dead and not g.in_box and g.is_fry() and randf() < p:
+			eaten_fry += 1
+			gone = true
+		if g.dead and g.pos.y <= 7.0 and randf() < 1.0 / 24.0:
+			gone = true                       # le corps finit par disparaître
+		if gone:
+			if g == selected:
+				selected = null
+			g.queue_free()
+		else:
+			keep.append(g)
+	fishes = keep
 
 
 # --- Temps ---------------------------------------------------------------------
 
 func _process(delta: float) -> void:
 	acc += delta * SPEEDS[speed_i][1]
-	while acc >= STEP_SECONDS:
+	var steps := 0
+	while acc >= STEP_SECONDS and steps < 40:
 		acc -= STEP_SECONDS
+		steps += 1
 		clock += STEP_SECONDS
 		var mass := 0.0
 		for g in fishes:
@@ -250,8 +440,12 @@ func _process(delta: float) -> void:
 				mass += g.mass
 		water.biomass = mass
 		water.step(STEP_SECONDS / 86400.0)
-		for g in fishes:
+		for g in fishes.duplicate():
 			g.live(STEP_SECONDS / 3600.0, water)
+		if int(clock) % 3600 == 0:
+			_hourly()
+	if steps >= 40:
+		acc = 0.0
 	var hour := fmod(clock / 3600.0, 24.0)
 	night = hour < LIGHT_ON or hour >= LIGHT_OFF
 	var dawn := clampf(minf(hour - (LIGHT_ON - 0.5), LIGHT_OFF - hour) / 0.5, 0.0, 1.0)
@@ -259,14 +453,15 @@ func _process(delta: float) -> void:
 
 	_update_flakes(delta)
 	_update_bubbles(delta)
-	_update_hud(hour)
+	_update_hud(hour, delta)
 	queue_redraw()
 
 
 func _update_flakes(delta: float) -> void:
 	var keep: Array = []
 	for f in flakes:
-		if f[0].y > 6.0:
+		var floor_y := box_min.y if _in_box(f[0]) else 6.0
+		if f[0].y > floor_y:
 			f[0].y -= FLAKE_SINK * delta
 			f[0].x += sin(f[0].y * 0.05) * 6.0 * delta
 		else:
@@ -289,11 +484,37 @@ func _update_bubbles(delta: float) -> void:
 	bubbles = bubbles.filter(func(bb): return view.project(bb[0]).y > 20.0)
 
 
-func _update_hud(hour: float) -> void:
+func _update_hud(hour: float, delta: float) -> void:
 	var day := int(clock / 86400.0)
 	hud_time.text = "Jour %d  %02d:%02d" % [day, int(hour), int(fmod(hour, 1.0) * 60.0)]
 	speed_btn.text = "Vitesse " + str(SPEEDS[speed_i][0])
-	hud_info.text = selected.describe() if selected else "Touche un poisson pour le voir de près."
+	var m := 0
+	var fe := 0
+	var fry := 0
+	for g in fishes:
+		if g.dead:
+			continue
+		if g.is_fry():
+			fry += 1
+		elif g.male:
+			m += 1
+		else:
+			fe += 1
+	hud_pop.text = "Guppys : %d mâles, %d femelles, %d alevins   (alevins mangés : %d)" % [m, fe, fry, eaten_fry]
+	msg_t -= delta
+	if msg_t <= 0.0:
+		hud_msg.text = ""
+	card_bar.visible = selected != null
+	if selected:
+		var t := selected.describe()
+		if show_genes:
+			t += "\nGènes : " + selected.genome.genotype_text()
+		hud_info.text = t
+		genes_btn.text = "Cacher les gènes" if show_genes else "Voir les gènes"
+		box_btn.text = "Sortir du pondoir" if selected.in_box else "Mettre au pondoir"
+		box_btn.visible = selected.in_box or (not selected.male and selected.mature)
+	else:
+		hud_info.text = "Touche un poisson pour voir sa fiche."
 	if hud_test.visible:
 		hud_test.text = "Température %.1f °C\npH %.2f\nKH %.1f °d\nNH3 %.3f mg/L\nNO2 %.2f mg/L\nNO3 %.0f mg/L\nO2 %.1f mg/L" % [
 			water.temp, water.ph(), water.kh, water.nh3_free(), water.no2_mg(), water.no3_mg(), water.o2]
@@ -310,3 +531,8 @@ func _draw() -> void:
 		draw_rect(Rect2(p + Vector2(-r * 0.5, -r * 0.6).round(), Vector2(1, 1)), Color(1, 1, 1, 0.8))
 	if selected:
 		draw_arc(selected.position, 46.0 * selected.scale.x, 0, TAU, 32, Color(1, 1, 1, 0.5), 1.5, true)
+	# pondoir : boîte transparente suspendue contre la vitre avant
+	var a := view.project(Vector3(box_min.x - 12, box_max.y + 14, box_max.z))
+	var b := view.project(Vector3(box_max.x + 12, box_min.y - 14, box_max.z))
+	draw_rect(Rect2(a, b - a), Color(0.85, 0.95, 1.0, 0.07))
+	draw_rect(Rect2(a, b - a), Color(0.85, 0.95, 1.0, 0.45), false, 2.0)
