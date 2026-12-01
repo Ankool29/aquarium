@@ -2,7 +2,7 @@
 
 Jeu mobile de simulation d'aquarium d'eau douce : régler l'eau, le substrat et la lumière, choisir des espèces compatibles, élever et sélectionner des guppys.
 Cœur du projet : la génétique des poissons (guppys). L'eau est simulée par bilans chimiques. Les plantes sont seulement cohérentes (pousse, taille, bouturage, ramification). Les poissons n'ont ni apprentissage ni biologie avancée.
-Godot 4, GDScript, cible mobile (Galaxy S25 Ultra), rendu 2.5D avec sprites PixelLab. Le joueur parle français : réponses, commentaires et docs en français.
+Godot 4.7, GDScript, écran en paysage, cible mobile (Galaxy S25 Ultra), rendu 2.5D avec sprites PixelLab. Le joueur parle français : réponses, commentaires et docs en français.
 
 ## Façon de travailler
 - Applique la skill `ponytail` sur toute tâche de code si elle est disponible : plus petit changement qui règle le problème.
@@ -15,7 +15,10 @@ Godot 4, GDScript, cible mobile (Galaxy S25 Ultra), rendu 2.5D avec sprites Pixe
 - Ne jamais mettre la clé PixelLab dans le dépôt (dépôt public).
 
 ## Plan du code
-(vide pour l'instant : sera rempli à l'étape 1)
+- `scripts/water_sim.gd` (`WaterSim`) : chimie de l'eau par bilans (azote en mg/L de N, temps en jours) : cycle de l'azote, bactéries AOB/NOB, O2, CO2, KH, pH, chlorure ; actions du joueur.
+- `scripts/chart.gd` (`Chart`) : courbe défilante.
+- `scripts/main.gd` : banc d'essai de l'étape 1 (courbes, vitesses du temps, boutons). Scène : `scenes/main.tscn`.
+- `tools/test_water.gd` : vérification des critères de l'eau sans écran (`godot --headless --script res://tools/test_water.gd`).
 
 ## Ailleurs
 - `docs/CONCEPTION.md` : décisions de conception.
@@ -24,4 +27,4 @@ Godot 4, GDScript, cible mobile (Galaxy S25 Ultra), rendu 2.5D avec sprites Pixe
 
 ## Test
 Le joueur teste sur téléphone : `git pull` puis ouverture dans l'éditeur Godot Android.
-Pas de Godot dans l'environnement de Claude : vérifie la syntaxe GDScript à la relecture.
+Si Godot n'est pas installé dans l'environnement de Claude, le télécharger depuis les versions GitHub de godotengine pour vérifier les scripts sans écran ; sinon vérifier la syntaxe à la relecture.
