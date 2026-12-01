@@ -23,3 +23,10 @@ Génétique et couleurs par gènes (étape 4), plusieurs poissons, comportement,
 - La nage paraît naturelle et continue, sans à-coups ni scintillement des pixels.
 - Le poisson reste net à l'arrêt comme en mouvement.
 - Fluide à 60 i/s sur le téléphone.
+
+## Étape 2 bis — profondeur et vrai demi-tour (retour du joueur : nage pas assez détaillée, pas d'effet de profondeur, demi-tour « feuille de papier »)
+- Le poisson nage en 3D : position (x, hauteur, profondeur) et cap qui tourne en douceur ; il ralentit pour tourner serré.
+- 8 vues PixelLab du même guppy (profil, trois-quarts, face, dos) : le demi-tour passe par la vue de face ou de dos au lieu d'un écrasement.
+- Profondeur : taille de 100 % (vitre avant) à 60 % (fond), voile d'eau, ombre sur le sable qui s'efface quand il monte, décor placé à plusieurs profondeurs.
+- Rendu net à toute échelle (« sharp bilinear ») : chaque pixel reste un carré plein, sans bouillie.
+- Nage plus détaillée : ondulation continue plus ample, caudale qui s'ouvre et se referme, effort de nage (fort à l'accélération, faible en glisse), inclinaison quand il monte ou descend.
