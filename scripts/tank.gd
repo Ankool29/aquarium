@@ -122,11 +122,16 @@ func _build_decor(w: float) -> void:
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE   # sinon le fond avale les touchers
 	add_child(bg)
 
-	var sand := TextureRect.new()
-	sand.texture = load("res://art/sand.png")
-	sand.stretch_mode = TextureRect.STRETCH_TILE
-	sand.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
-	sand.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var sand := ColorRect.new()                    # sable en perspective (shaders/sand.gdshader)
+	var sand_tex: Texture2D = load("res://art/sand.png")
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://shaders/sand.gdshader")
+	sm.set_shader_parameter("sand_tex", sand_tex)
+	sm.set_shader_parameter("rect_size", Vector2(w, SAND_H))
+	sm.set_shader_parameter("tex_size", Vector2(sand_tex.get_width(), sand_tex.get_height()))
+	sm.set_shader_parameter("far_x", 0.82)
+	sm.set_shader_parameter("far_fog", 0.5)
+	sand.material = sm
 	sand.position = Vector2(0, view.size.y - SAND_H)
 	sand.size = Vector2(w, SAND_H)
 	sand.z_index = -9
@@ -451,10 +456,50 @@ func _process(delta: float) -> void:
 	var dawn := clampf(minf(hour - (LIGHT_ON - 0.5), LIGHT_OFF - hour) / 0.5, 0.0, 1.0)
 	light.color = Color(0.22, 0.27, 0.42).lerp(Color.WHITE, dawn)
 
+	_separate(delta)
 	_update_flakes(delta)
 	_update_bubbles(delta)
 	_update_hud(hour, delta)
 	queue_redraw()
+
+
+## Les poissons s'écartent un peu les uns des autres, et les poissons libres contournent le pondoir.
+func _separate(delta: float) -> void:
+	var live: Array[Guppy] = []
+	for g in fishes:
+		if not g.dead:
+			live.append(g)
+	for i in live.size():
+		var a := live[i]
+		for j in range(i + 1, live.size()):
+			var b := live[j]
+			if a.in_box != b.in_box:
+				continue
+			var d := a.pos - b.pos
+			var r := 18.0 * (a.body_scale + b.body_scale)
+			var dist := d.length()
+			if dist < r and dist > 0.01:
+				var push := d / dist * minf(r - dist, 40.0 * delta)
+				a.pos += push * 0.5
+				b.pos -= push * 0.5
+	for g in live:
+		if not g.in_box:
+			g.pos = g.pos.move_toward(keep_out(g.pos), 120.0 * delta)
+
+
+## Point équivalent hors du pondoir (pour les poissons libres).
+func keep_out(p: Vector3) -> Vector3:
+	var m := 14.0
+	var lo := box_min - Vector3(m, m, m)
+	var hi := box_max + Vector3(m, m, m)
+	if p.x < lo.x or p.x > hi.x or p.y < lo.y or p.z > hi.z:
+		return p
+	var options := [Vector3(p.x, p.y, hi.z + 2.0), Vector3(p.x, lo.y - 2.0, p.z), Vector3(lo.x - 2.0, p.y, p.z)]
+	var best: Vector3 = options[0]
+	for o in options:
+		if p.distance_to(o) < p.distance_to(best):
+			best = o
+	return best
 
 
 func _update_flakes(delta: float) -> void:
@@ -490,17 +535,20 @@ func _update_hud(hour: float, delta: float) -> void:
 	speed_btn.text = "Vitesse " + str(SPEEDS[speed_i][0])
 	var m := 0
 	var fe := 0
+	var young := 0
 	var fry := 0
 	for g in fishes:
 		if g.dead:
 			continue
 		if g.is_fry():
 			fry += 1
-		elif g.male:
+		elif g.male and g.age >= Guppy.MALE_LOOK:
 			m += 1
-		else:
+		elif not g.male and g.mature:
 			fe += 1
-	hud_pop.text = "Guppys : %d mâles, %d femelles, %d alevins   (alevins mangés : %d)" % [m, fe, fry, eaten_fry]
+		else:
+			young += 1
+	hud_pop.text = "Guppys : %d mâles, %d femelles, %d jeunes, %d alevins   (alevins mangés : %d)" % [m, fe, young, fry, eaten_fry]
 	msg_t -= delta
 	if msg_t <= 0.0:
 		hud_msg.text = ""

@@ -27,6 +27,7 @@ var body_scale := 1.0            # taille du poisson (mâle plus petit que la fe
 var vigor := 1.0                 # 1 = en forme ; plus bas, nage molle
 var sigmoid := 0.0               # parade en S (0 à 1)
 var dead := false
+var foreshorten := true          # les vues trois-quarts PixelLab du mâle ressemblent au profil : on les raccourcit
 # vue PixelLab pour chaque secteur de 45° du cap (0 = vers la droite, sens horaire vu de dessus)
 var frame_by_sector := [0, 7, 2, 5, 4, 3, 6, 1]
 
@@ -136,6 +137,9 @@ func _draw_fish() -> void:
 	mat.set_shader_parameter("sigmoid", sigmoid * side)
 	var pitch := clampf(vy / maxf(speed + 10.0, 10.0), -1.0, 1.0) * 0.28 * side
 	sprite.rotation = -pitch if facing_right else pitch
+	sprite.scale.x = 0.72 if (foreshorten and sector % 2 == 1) else 1.0
+	# 0 : profil ou trois-quarts ; 1 : de dos (on voit surtout la queue) ; 2 : de face (surtout le corps)
+	mat.set_shader_parameter("view_mode", 1 if sector == 2 else (2 if sector == 6 else 0))
 	if dead:
 		sprite.rotation = PI if facing_right else -PI    # ventre en l'air
 		sprite.modulate = Color(0.75, 0.75, 0.72)

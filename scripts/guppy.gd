@@ -70,6 +70,7 @@ func _apply_frames() -> void:
 	look_male = male and age >= MALE_LOOK
 	frames = tank.male_tex if look_male else tank.female_tex
 	frame_by_sector = [0, 7, 2, 5, 4, 3, 6, 1] if look_male else [0, 7, 6, 5, 4, 3, 2, 1]
+	foreshorten = look_male
 	if mat:
 		mat.set_shader_parameter("tex_size", Vector2(frames[0].get_width(), frames[0].get_height()))
 
@@ -263,6 +264,12 @@ func decide() -> void:
 			_shoal()
 	else:
 		_shoal()
+	_keep_out()
+
+
+func _keep_out() -> void:
+	if not in_box and tank:
+		target = tank.keep_out(target)
 
 
 func _shoal() -> void:

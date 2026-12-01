@@ -29,6 +29,7 @@ uniform float albino = 0.0;
 uniform float blue_base = 0.0;
 uniform float seed = 0.0;           // motifs propres à chaque poisson
 uniform float gravid = 0.0;         // femelle gestante : ventre plus rond
+uniform int view_mode = 0;          // 0 profil, 1 de dos, 2 de face
 
 vec3 rgb2hsv(vec3 c) {
 	vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
@@ -81,8 +82,8 @@ void fragment() {
 	if (recolor > 0.0) {
 		vec3 hsv = rgb2hsv(c.rgb);
 		float vivid = smoothstep(0.15, 0.35, hsv.y);       // on ne recolore que les pixels colorés
-		float body_tail = smoothstep(0.46, 0.38, x);
-		float spot = step(1.0 - orange_amt * 0.55, hash(floor(px / 4.0))) * (1.0 - body_tail) * step(0.45, x) * step(x, 0.78);
+		float body_tail = view_mode == 1 ? 1.0 : (view_mode == 2 ? 0.0 : smoothstep(0.46, 0.38, x));
+		float spot = step(1.0 - orange_amt * 0.55, hash(floor(px / 4.0))) * (1.0 - body_tail) * step(0.45, x) * step(x, 0.78) * float(view_mode == 0);
 		float hue = mix(body_hue, tail_hue, body_tail);
 		hue = mix(hue, 0.07, spot);
 		vec3 nc = hsv2rgb(vec3(hue, clamp(hsv.y * 1.1, 0.0, 1.0), hsv.z));

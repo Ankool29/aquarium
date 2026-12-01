@@ -34,7 +34,7 @@ const FOOD_N := 0.064           # azote de la nourriture non mangée (40 % de pr
 const EAT_MAX := 0.03           # ration max mangée par jour, fraction de la biomasse
 const DECOMP := 0.3             # décomposition des restes /jour
 const RESP_O2 := 7.2            # mg O2 par g de poisson et par jour
-const MICROBE_CO2 := 1.0        # mg/L/jour de CO2 de fond (biofilm)
+const MICROBE_CO2 := 3.0        # mg/L/jour de CO2 de fond (biofilm) : ~2 mg/L à l'équilibre, comme un bac non injecté (2Hr Aquarist)
 
 var volume := 60.0              # L
 var temp := 25.0                # °C (réglée par le chauffage)
