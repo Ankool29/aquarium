@@ -360,6 +360,9 @@ func _build_hud() -> void:
 	ui.add_child(menu_row)
 	new_btn = _btn(menu_row, "Nouveau bac", _new_game)
 	_btn(menu_row, "Banc d'essai", _bench)
+	_btn(menu_row, "Essai 3D", func():
+		save_now()
+		get_tree().change_scene_to_file("res://scenes/essai3d.tscn"))
 	for b in menu_row.get_children():
 		b.custom_minimum_size = Vector2(0, 44)
 
