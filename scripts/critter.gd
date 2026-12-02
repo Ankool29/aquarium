@@ -229,6 +229,7 @@ func _shrimp_cycle(days: float, tf: float, w: WaterSim) -> void:
 	molt_t += days * tf
 	if molt_t >= SHRIMP_MOLT:
 		molt_t = 0.0
+		tank.vfx("mue", pos + Vector3(0, 6, 0))
 		# mue : ratée si l'eau manque de minéraux (GH bas) — « anneau blanc »
 		if w.gh < 4.0 and randf() < (4.0 - w.gh) * 0.15:
 			_die(w, "mue ratée (GH trop bas)")

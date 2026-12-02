@@ -51,6 +51,9 @@ var hunts_won := 0
 var tap_k := 1.0                         # force de la frayeur au toucher (accoutumance)
 var tap_last := -1e9
 var harass_ratio := [0.0, 0.0]          # pression des mâles : [bac, pondoir]
+var co2_fx: Vfx                          # filet de bulles du diffuseur de CO2 (étape 10)
+const MAX_VFX := 30
+const VFX_SIZE := {"nourriture": 2.0, "bulle_eclate": 1.2}   # agrandissement à l'écran (choix de jeu)
 var show_genes := false
 var msg_t := 0.0
 
@@ -1094,6 +1097,8 @@ func feed() -> void:
 			mass += g.mass
 			boxed = boxed or g.in_box
 	var n := clampi(int(ceil(mass * 1000.0 * 0.03 / Guppy.FLAKE_MG)), 4, 60)
+	for i in 3:
+		vfx("nourriture", Vector3(view.size.x * (0.25 + 0.2 * i), 560.0, 190.0))
 	for i in n:
 		flakes.append([Vector3(randf_range(view.size.x * 0.2, view.size.x * 0.7), 560.0, randf_range(80, 300)), 0.0])
 	if boxed:
@@ -1181,6 +1186,39 @@ func _touch_plants(at: Vector2) -> bool:
 		cuttings.append([top, at.x, hit[0].depth])
 		message("Tige coupée : deux pousses vont partir sous la coupe. La bouture flotte en surface.")
 	return true
+
+
+# --- Effets animés (étape 10) ----------------------------------------------------
+
+## Joue un effet PixelLab au point 3D `p`. Au-delà de x60, seuls l'onde et la nourriture restent.
+func vfx(n: String, p: Vector3) -> Vfx:
+	if offline or get_tree().get_nodes_in_group("vfx").size() >= MAX_VFX:
+		return null
+	if SPEEDS[speed_i][1] > 60.0 and n != "onde" and n != "nourriture":
+		return null
+	var e := Vfx.new()
+	e.add_to_group("vfx")
+	e.setup(n, view.fog(p.z))
+	e.position = view.project(p)
+	e.scale = Vector2.ONE * view.scale(p.z) * VFX_SIZE.get(n, 1.5)
+	e.z_index = view.order(p.z) + 1
+	add_child(e)
+	return e
+
+
+func _update_co2_fx() -> void:
+	var on := water.co2_on and not night
+	if on and co2_fx == null:
+		var p := Vector3(view.size.x * 0.05, 60.0, 320.0)      # diffuseur au fond, à gauche
+		co2_fx = Vfx.new()
+		co2_fx.setup("co2", view.fog(p.z))
+		co2_fx.position = view.project(p)
+		co2_fx.scale = Vector2.ONE * view.scale(p.z) * 1.5
+		co2_fx.z_index = view.order(p.z) + 1
+		add_child(co2_fx)
+	elif not on and co2_fx != null:
+		co2_fx.queue_free()
+		co2_fx = null
 
 
 # --- Services pour le cerveau des guppys -----------------------------------------
@@ -1375,6 +1413,7 @@ func tap_glass(at: Vector2) -> void:
 	tap_k = tap_k * 0.5 if now - tap_last < 300.0 else 1.0
 	tap_last = now
 	var from := view.unproject(at, 60.0)
+	vfx("onde", view.unproject(at, 10.0))
 	var all: Array = []
 	all.append_array(fishes)
 	all.append_array(corys)
@@ -1624,6 +1663,7 @@ func _hourly() -> void:
 		if e.t > 0.0:
 			ek.append(e)
 			continue
+		vfx("eclosion", Vector3(e.x, e.y, 4.0))
 		for j in mini(e.n, maxi(MAX_CORY - corys.size(), 0)):
 			_spawn_cory(0.0, randf() < 0.5, Vector3(e.x + randf_range(-20, 20), 10, randf_range(20, 80)))
 	cory_eggs = ek
@@ -1773,6 +1813,7 @@ func _frame(delta: float) -> void:
 	light.color = Color(0.22, 0.27, 0.42).lerp(Color.WHITE, dawn)
 
 	_separate(delta)
+	_update_co2_fx()
 	_update_flakes(delta)
 	_update_bubbles(delta)
 	_update_hud(hour, delta)
@@ -1870,6 +1911,9 @@ func _update_bubbles(delta: float) -> void:
 	for bb in bubbles:
 		bb[0].y += bb[1] * delta
 		bb[3] += delta * 4.0
+	for bb in bubbles:
+		if view.project(bb[0]).y <= 20.0:
+			vfx("bulle_eclate", bb[0])
 	bubbles = bubbles.filter(func(bb): return view.project(bb[0]).y > 20.0)
 
 

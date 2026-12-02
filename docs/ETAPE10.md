@@ -31,3 +31,10 @@ Coût prévu : 7 générations, plus quelques retouches.
 - Un GIF avec les sept effets dans le bac.
 - Les tests existants passent.
 - Le coût en générations est noté ici.
+
+## Résultats
+- 7 effets générés du premier coup : **7 générations**, sans retouche. Ils sont rangés dans `art/vfx/` et lus par `scripts/vfx.gd`.
+- Ils sont aussi dans « My effects » sur pixellab.ai, sous les noms `aquarium_onde`, `aquarium_nourriture`, `aquarium_co2`, `aquarium_bulle_eclate`, `aquarium_sable`, `aquarium_mue` et `aquarium_eclosion`.
+- Les effets sont affichés 1,5 fois plus grands que leur planche (la nourriture 2 fois, la bulle 1,2 fois) pour rester lisibles sur le téléphone.
+- Les bulles de CO2 s'affichent quand le CO2 est allumé et que c'est le jour.
+- Les tests existants passent.

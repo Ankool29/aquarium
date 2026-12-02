@@ -17,3 +17,4 @@ Défauts connus, mis à jour au fil de l'eau.
 - Étape 9 : chasse jouée à l'écran seulement jusqu'à x60 ; au-delà et hors ligne, tirage selon la couverture (calé sur les chasses : mêmes pertes à ±5 %). Bébés crevettes et alevins de Corydoras restent au tirage.
 - Étape 9 : un alevin chassé est petit à l'écran, la poursuite se voit peu ; le pliage en C de la fuite n'est rendu que par une nage plus forte.
 - Étape 9 : les crevettes reculent d'un bond au toucher, mais ne fuient pas les poissons.
+- Étape 10 : la mue, l'éclosion et le nuage de sable sont discrets à l'écran ; à agrandir ou à retoucher sur pixellab.ai (« My effects ») si on ne les voit pas sur le téléphone. Le diffuseur de CO2 lui-même n'a pas de sprite.

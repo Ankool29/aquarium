@@ -26,6 +26,7 @@ var cause := ""
 var spawn_cd := 0.0
 var think_t := 0.0
 var surface_t := 0.0
+var sand_ms := -99999
 
 
 func init(age_days: float, is_male: bool) -> void:
@@ -87,6 +88,15 @@ func decide() -> void:
 	if not tank.night and randf() < 0.5:
 		pause_left = randf_range(1.5, 5.0)        # fouille le sable avec ses barbillons
 	target = tank.keep_out(target)
+
+
+## Nuage de sable quand il se pose pour fouiller (au plus un toutes les 2 s).
+func _process(delta: float) -> void:
+	var was := pause_left > 0.0
+	super._process(delta)
+	if not was and pause_left > 0.0 and pos.y < 25.0 and not dead and tank and Time.get_ticks_msec() - sand_ms > 2000:
+		sand_ms = Time.get_ticks_msec()
+		tank.vfx("sable", Vector3(pos.x, 0.0, pos.z))
 
 
 ## Frayeur : il file et plonge au ras du sable.
