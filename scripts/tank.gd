@@ -320,7 +320,7 @@ func _build_hud() -> void:
 	bar.add_child(money_lbl)
 	_btn(bar, "Menu", _toggle_menu)
 	menu_row = HBoxContainer.new()
-	menu_row.position = Vector2(12, 64)
+	menu_row.position = Vector2(620, 10)   # à droite du bouton Menu, sans cacher les compteurs
 	menu_row.add_theme_constant_override("separation", 8)
 	menu_row.visible = false
 	layer.add_child(menu_row)
@@ -400,6 +400,8 @@ func _row(layer: CanvasLayer, t: String) -> HBoxContainer:
 
 
 func _set_tab(t: String) -> void:
+	if t == tab and t == "Boutique":
+		t = "Soins"                      # toucher encore l'onglet referme la boutique
 	tab = t
 	for k in tab_rows:
 		tab_rows[k].visible = k == t
@@ -413,9 +415,13 @@ func _build_shop(layer: CanvasLayer) -> void:
 	layer.add_child(shop_panel)
 	var v := VBoxContainer.new()
 	shop_panel.add_child(v)
+	var head := HBoxContainer.new()
+	v.add_child(head)
 	var t := Label.new()
 	t.text = "Boutique"
-	v.add_child(t)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(t)
+	_btn(head, "Fermer", _set_tab.bind("Soins")).custom_minimum_size = Vector2(120, 48)
 	var grid := GridContainer.new()
 	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 6)
