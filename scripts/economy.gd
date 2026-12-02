@@ -6,31 +6,54 @@ const START_MONEY := 50.0
 const START_STOCK := {"repas": 30, "engrais": 5, "bandelettes": 5, "gouttes": 0}
 const START_OWNED := {"lampe_forte": false, "co2": false, "distributeur": false, "pondoir": false}
 
-## Boutique : [id, nom, prix, catégorie, quantité]
+const CATEGORIES := ["Poissons", "Crevettes et escargots", "Plantes", "Accessoires", "Consommables"]
+
+const GUPPY_DESC := "Guppy (Poecilia reticulata), vivipare. La femelle garde le sperme plusieurs mois et donne 10 à 40 petits environ toutes les 4 semaines. Eau 22 à 28 °C, plutôt dure, pH 7 à 8. Les adultes mangent les alevins : plantes denses ou pondoir."
+
+## Boutique : [id, nom, prix, sorte, quantité, catégorie, conseil d'élevage]
 const ITEMS := [
-	["repas", "Nourriture\n100 repas", 4.0, "stock", 100],
-	["engrais", "Engrais\n10 doses", 5.0, "stock", 10],
-	["bandelettes", "Bandelettes\n25 tests", 6.0, "stock", 25],
-	["gouttes", "Tests en gouttes\n10 mesures", 8.0, "stock", 10],
-	["crevettes", "5 crevettes\nNeocaridina", 6.0, "animal", 5],
-	["planorbes", "2 planorbes", 2.0, "animal", 2],
-	["bouture", "Bouture\nde Rotala", 2.0, "animal", 1],
-	["lampe_forte", "Lampe forte", 25.0, "gear", 1],
-	["co2", "Kit CO2", 30.0, "gear", 1],
-	["distributeur", "Distributeur\nautomatique", 15.0, "gear", 1],
-	["pondoir", "Pondoir", 10.0, "gear", 1],
+	["crevettes", "5 crevettes\nNeocaridina", 6.0, "animal", 5, "Crevettes et escargots",
+		"Crevette de 3 à 4 cm qui broute le biofilm, les restes et les algues. Très sensible à l'ammoniaque et aux nitrites ; un GH d'au moins 4 pour réussir ses mues. La femelle porte ses œufs 30 jours, les petits naissent formés et les guppys les mangent sans plantes denses."],
+	["planorbes", "2 planorbes", 2.0, "animal", 2, "Crevettes et escargots",
+		"Escargot hermaphrodite qui mange restes et algues. Il pond quand la nourriture abonde : trop nourrir le bac le fait pulluler, sans restes il dépérit."],
+	["bouture", "Bouture\nde Rotala", 2.0, "animal", 1, "Plantes",
+		"Plante à tiges (Rotala). Pousse vite avec beaucoup de lumière, du CO2 et de l'engrais, rougit sous forte lumière. Se taille et se bouture. Touchez le sable pour la planter."],
+	["lampe_forte", "Lampe forte", 25.0, "gear", 1, "Accessoires",
+		"Plus de lumière : les plantes poussent plus vite et rougissent. Sans CO2, les algues filamenteuses en profitent."],
+	["co2", "Kit CO2", 30.0, "gear", 1, "Accessoires",
+		"Diffuse du CO2 le jour : les plantes poussent bien plus vite et battent les algues. Le pH baisse un peu quand il marche."],
+	["distributeur", "Distributeur\nautomatique", 15.0, "gear", 1, "Accessoires",
+		"Donne un repas chaque jour à midi, même jeu fermé. Il prend la nourriture du stock."],
+	["pondoir", "Pondoir", 10.0, "gear", 1, "Accessoires",
+		"Petite boîte contre la vitre : une femelle pleine y met bas sans que les adultes mangent ses petits."],
+	["repas", "Nourriture\n100 repas", 4.0, "stock", 100, "Consommables",
+		"Flocons. Ce qui n'est pas mangé pourrit en ammoniaque : mieux vaut peu à la fois."],
+	["engrais", "Engrais\n10 doses", 5.0, "stock", 10, "Consommables",
+		"Nitrates, phosphates, potassium et fer pour les plantes. Trop d'engrais sans plantes vigoureuses nourrit les algues."],
+	["bandelettes", "Bandelettes\n25 tests", 6.0, "stock", 25, "Consommables",
+		"Une bandelette donne à peu près pH, KH, GH, nitrites et nitrates. Elle ne mesure pas l'ammoniaque."],
+	["gouttes", "Tests en gouttes\n10 mesures", 8.0, "stock", 10, "Consommables",
+		"Chaque mesure donne une valeur précise d'un paramètre. Seul moyen de mesurer l'ammoniaque."],
 ]
 
-## Couples de guppys de souche : [nom, prix, mâle (X, Y, récessifs), femelle (X, récessifs)]
+## Couples de guppys de souche : [nom, prix, mâle (X, Y, récessifs), femelle (X, récessifs), conseil]
 const STRAINS := [
-	["Snakeskin vert", 8.0, [["Grt"], ["Ssb", "Sst"], []], [["Grt"], []]],
-	["Tuxedo queue rouge", 8.0, [[], ["Rdt", "Bcp"], []], [["Rdt", "Bcp"], []]],
-	["Bleu tacheté", 7.0, [[], ["Var"], []], [["Var"], []]],
-	["Blond queue rouge", 9.0, [[], ["Rdt"], ["b"]], [["Rdt"], ["b"]]],
-	["Doré tacheté", 9.0, [[], ["Var"], ["g"]], [["Var"], ["g"]]],
-	["Bleu (r)", 10.0, [[], ["Grt"], ["r"]], [["Grt"], ["r"]]],
-	["Albinos queue rouge", 12.0, [[], ["Rdt"], ["a"]], [["Rdt"], ["a"]]],
+	["Snakeskin vert", 8.0, [["Grt"], ["Ssb", "Sst"], []], [["Grt"], []],
+		"Motif peau de serpent porté par le Y : le père le donne à tous ses fils, jamais aux filles. Queue verte portée par l'X."],
+	["Tuxedo queue rouge", 8.0, [[], ["Rdt", "Bcp"], []], [["Rdt", "Bcp"], []],
+		"Arrière du corps noir (tuxedo) et queue rouge, deux gènes portés par l'X et le Y : ils passent aux fils comme aux filles, mais ne se voient que chez les mâles."],
+	["Bleu tacheté", 7.0, [[], ["Var"], []], [["Var"], []],
+		"Taches de couleur variées (variegated) portées par l'X et le Y. Facile, bonne souche de départ."],
+	["Blond queue rouge", 9.0, [[], ["Rdt"], ["b"]], [["Rdt"], ["b"]],
+		"Fond blond récessif : il faut deux copies du gène. Croisés avec une autre souche, les petits paraissent gris mais le portent ; il ressort chez leurs petits-enfants."],
+	["Doré tacheté", 9.0, [[], ["Var"], ["g"]], [["Var"], ["g"]],
+		"Fond doré récessif, comme le blond : deux copies nécessaires. Taches variées sur le mâle."],
+	["Bleu (r)", 10.0, [[], ["Grt"], ["r"]], [["Grt"], ["r"]],
+		"Fond bleu récessif : sans pigments jaunes ni rouges. Queue verte portée par l'X."],
+	["Albinos queue rouge", 12.0, [[], ["Rdt"], ["a"]], [["Rdt"], ["a"]],
+		"Albinos récessif aux yeux rouges : deux copies du gène nécessaires. Queue rouge portée par l'X et le Y."],
 ]
+
 
 ## Paliers d'une bandelette du commerce : on lit la case la plus proche.
 const STRIP := {

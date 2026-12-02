@@ -94,6 +94,11 @@ var test_panel: PanelContainer
 var previews: Array[ShaderMaterial] = []
 var cards: Array = []                    # [bouton, prix, id du matériel ou ""]
 var preview_t := 0.0
+var shop_grid: GridContainer
+var shop_cat_btns: Dictionary = {}
+var shop_detail: VBoxContainer
+var shop_sel: Array = []                 # article ou souche choisi : [titre, prix, achat, matériel, conseil, aperçu]
+var shop_buy_btn: Button
 var bottom_bar: HBoxContainer
 var tools_box: HBoxContainer            # tout ce qui se déploie depuis le bouton Outils
 var tools_btn: Button
@@ -550,74 +555,140 @@ func _set_tab(t: String) -> void:
 
 func _build_shop(parent: Control) -> void:
 	shop_panel = PanelContainer.new()
-	shop_panel.position = Vector2(view.size.x * 0.5 - 420, 62)
+	shop_panel.position = Vector2(view.size.x * 0.5 - 450, 62)
 	parent.add_child(shop_panel)
 	var v := VBoxContainer.new()
 	shop_panel.add_child(v)
 	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 6)
 	v.add_child(head)
 	var t := Label.new()
 	t.text = "Boutique"
 	t.add_theme_font_size_override("font_size", 22)
-	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(t)
-	_btn(head, "Fermer", _set_tab.bind("Soins")).custom_minimum_size = Vector2(120, 44)
+	for c in Economy.CATEGORIES:                  # catégories
+		var cb := _btn(head, c, _shop_show.bind(c))
+		cb.toggle_mode = true
+		cb.custom_minimum_size = Vector2(0, 44)
+		shop_cat_btns[c] = cb
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(sp)
+	_btn(head, "Fermer", _set_tab.bind("Soins")).custom_minimum_size = Vector2(100, 44)
+	var body := HBoxContainer.new()
+	body.add_theme_constant_override("separation", 10)
+	v.add_child(body)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(812, 420)
+	scroll.custom_minimum_size = Vector2(500, 430)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	v.add_child(scroll)
-	var list := VBoxContainer.new()
-	scroll.add_child(list)
-	var g2 := _shop_grid(list, "Couples de guppys de souche : un mâle et une femelle adultes")
-	for st in Economy.STRAINS:
-		_card(g2, st[0], st[1], _strain_preview(st), _buy_strain.bind(st), "")
-	var grid := _shop_grid(list, "Animaux, plantes, consommables et matériel")
+	body.add_child(scroll)
+	shop_grid = GridContainer.new()
+	shop_grid.columns = 3
+	shop_grid.add_theme_constant_override("h_separation", 8)
+	shop_grid.add_theme_constant_override("v_separation", 8)
+	scroll.add_child(shop_grid)
+	var dp := PanelContainer.new()                # fiche de l'article choisi
+	dp.custom_minimum_size = Vector2(360, 430)
+	body.add_child(dp)
+	shop_detail = VBoxContainer.new()
+	dp.add_child(shop_detail)
+	_shop_show("Poissons")
+
+
+## Affiche les cartes d'une catégorie.
+func _shop_show(cat: String) -> void:
+	for k in shop_cat_btns:
+		shop_cat_btns[k].set_pressed_no_signal(k == cat)
+	for c in shop_grid.get_children():
+		c.queue_free()
+	cards.clear()
+	previews.clear()
+	var first: Array = []
+	if cat == "Poissons":
+		for st in Economy.STRAINS:
+			var e := ["Guppy " + st[0], st[1], _buy_strain.bind(st), "", Economy.GUPPY_DESC + "\n\n" + st[4], _strain_preview.bind(st)]
+			_card(shop_grid, e, _strain_preview(st))
+			if first.is_empty():
+				first = e
 	for it in Economy.ITEMS:
-		var tex: Texture2D
-		match it[0]:
-			"crevettes": tex = shrimp_tex[0]
-			"planorbes": tex = snail_tex[0]
-			"repas": tex = _icon("nourrir")
-			"gouttes": tex = _icon("pipette")
-			"bandelettes": tex = _icon("bandelette")
-			"lampe_forte": tex = _icon("lumiere")
-			_: tex = _icon(it[0])
-		var r := TextureRect.new()
-		r.texture = tex
-		r.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-		_card(grid, it[1].replace("\n", " "), it[2], r, _buy.bind(it), it[0] if it[3] == "gear" else "")
+		if it[5] != cat:
+			continue
+		var e := [it[1].replace("\n", " "), it[2], _buy.bind(it), it[0] if it[3] == "gear" else "", it[6], _item_preview.bind(it)]
+		_card(shop_grid, e, _item_preview(it))
+		if first.is_empty():
+			first = e
+	_shop_select(first)
 
 
-func _shop_grid(list: VBoxContainer, title: String) -> GridContainer:
-	var l := Label.new()
-	l.text = title
-	list.add_child(l)
-	var g := GridContainer.new()
-	g.columns = 5
-	g.add_theme_constant_override("h_separation", 8)
-	g.add_theme_constant_override("v_separation", 8)
-	list.add_child(g)
-	return g
+func _item_preview(it: Array) -> Control:
+	var tex: Texture2D
+	match it[0]:
+		"crevettes": tex = shrimp_tex[0]
+		"planorbes": tex = snail_tex[0]
+		"repas": tex = _icon("nourrir")
+		"gouttes": tex = _icon("pipette")
+		"bandelettes": tex = _icon("bandelette")
+		"lampe_forte": tex = _icon("lumiere")
+		_: tex = _icon(it[0])
+	var r := TextureRect.new()
+	r.texture = tex
+	r.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	return r
 
 
-## Carte de la boutique : aperçu, nom, prix en pastille.
-func _card(parent: Node, title: String, price: float, preview: Control, cb: Callable, gear: String) -> void:
+## Fiche de droite : grand aperçu, nom, conseil d'élevage, prix, bouton Acheter.
+func _shop_select(e: Array) -> void:
+	shop_sel = e
+	for c in shop_detail.get_children():
+		c.queue_free()
+	if e.is_empty():
+		return
+	var pv: Control = e[5].call()
+	if pv is TextureRect:
+		pv.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pv.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pv.custom_minimum_size = Vector2(340, 128)
+		shop_detail.add_child(pv)
+	else:                                    # couple de guppys, agrandi
+		var holder := Control.new()
+		holder.custom_minimum_size = Vector2(340, 150)
+		shop_detail.add_child(holder)
+		holder.add_child(pv)
+		pv.scale = Vector2(1.6, 1.6)
+		pv.position = Vector2(50, 10)
+	var n := Label.new()
+	n.text = e[0]
+	n.add_theme_font_size_override("font_size", 19)
+	shop_detail.add_child(n)
+	var d := Label.new()
+	d.text = e[4]
+	d.autowrap_mode = TextServer.AUTOWRAP_WORD
+	d.custom_minimum_size = Vector2(340, 0)
+	d.add_theme_font_size_override("font_size", 14)
+	d.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	shop_detail.add_child(d)
+	shop_buy_btn = _btn(shop_detail, "Acheter " + Economy.euros(e[1]), func(): e[2].call())
+	shop_buy_btn.custom_minimum_size = Vector2(340, 52)
+
+
+## Carte : aperçu, nom, prix en pastille. Toucher la carte ouvre sa fiche à droite.
+func _card(parent: Node, e: Array, preview: Control) -> void:
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(154, 176)
-	b.pressed.connect(cb)
+	b.custom_minimum_size = Vector2(158, 150)
+	b.pressed.connect(_shop_select.bind(e))
 	parent.add_child(b)
 	var v := VBoxContainer.new()
 	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(v)
-	preview.custom_minimum_size = Vector2(142, 92)
+	preview.custom_minimum_size = Vector2(146, 76)
 	preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(preview)
 	var n := Label.new()
-	n.text = title
+	n.text = e[0]
 	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	n.autowrap_mode = TextServer.AUTOWRAP_WORD
-	n.custom_minimum_size = Vector2(142, 0)
+	n.custom_minimum_size = Vector2(146, 0)
 	n.add_theme_font_size_override("font_size", 13)
 	n.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(n)
@@ -626,14 +697,14 @@ func _card(parent: Node, title: String, price: float, preview: Control, cb: Call
 	c.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_END
 	v.add_child(c)
 	var pr := Label.new()
-	pr.text = Economy.euros(price)
+	pr.text = Economy.euros(e[1])
 	pr.add_theme_stylebox_override("normal", UiTheme.pill(Color(0.92, 0.68, 0.26)))
 	pr.add_theme_color_override("font_color", Color(0.16, 0.10, 0.04))
 	pr.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
 	pr.add_theme_font_size_override("font_size", 13)
 	pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	c.add_child(pr)
-	cards.append([b, price, gear])
+	cards.append([b, e[1], e[3]])
 
 
 ## Aperçu d'un couple : le mâle et la femelle dessinés avec le shader de couleurs de leurs gènes.
@@ -1331,7 +1402,12 @@ func _update_hud(hour: float, delta: float) -> void:
 		b.disabled = stock.gouttes <= 0
 	if shop_panel.visible:
 		for c in cards:
-			c[0].disabled = (c[2] != "" and owned[c[2]]) or money < c[1]
+			if is_instance_valid(c[0]):
+				c[0].modulate.a = 0.45 if (c[2] != "" and owned[c[2]]) or money < c[1] else 1.0
+		if is_instance_valid(shop_buy_btn) and not shop_sel.is_empty():
+			var have: bool = shop_sel[3] != "" and owned[shop_sel[3]]
+			shop_buy_btn.disabled = have or money < shop_sel[1]
+			shop_buy_btn.text = "Déjà acheté" if have else "Acheter " + Economy.euros(shop_sel[1])
 		preview_t += delta
 		for pm in previews:
 			pm.set_shader_parameter("phase", -preview_t * 7.0)
