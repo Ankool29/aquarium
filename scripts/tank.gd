@@ -91,11 +91,14 @@ var badges: Dictionary = {}              # stock -> pastille
 var tab_btns: Dictionary = {}
 var info_panel: PanelContainer
 var test_panel: PanelContainer
-var hud_hint: Label
 var previews: Array[ShaderMaterial] = []
 var cards: Array = []                    # [bouton, prix, id du matériel ou ""]
 var preview_t := 0.0
 var bottom_bar: HBoxContainer
+var tools_box: HBoxContainer            # tout ce qui se déploie depuis le bouton Outils
+var tools_btn: Button
+var pop_panel: PanelContainer
+var pop_btn: Button
 
 var light: CanvasModulate
 var hud_time: Label
@@ -329,31 +332,36 @@ func _build_hud() -> void:
 	var tp := PanelContainer.new()
 	bar.add_child(tp)
 	hud_time = Label.new()
-	hud_time.custom_minimum_size = Vector2(130, 0)
+	hud_time.custom_minimum_size = Vector2(110, 0)
+	hud_time.add_theme_font_size_override("font_size", 15)
 	hud_time.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	tp.add_child(hud_time)
-	speed_btn = _ibtn(bar, "vitesse", "", _next_speed, 116, true)
+	speed_btn = _ibtn(bar, "vitesse", "", _next_speed, 86, true)
 	var mp := PanelContainer.new()
 	bar.add_child(mp)
 	var mh := HBoxContainer.new()
 	mp.add_child(mh)
 	var coin := TextureRect.new()
 	coin.texture = _icon("piece")
-	coin.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	coin.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	coin.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	coin.custom_minimum_size = Vector2(32, 32)
 	mh.add_child(coin)
 	money_lbl = Label.new()
-	money_lbl.custom_minimum_size = Vector2(110, 0)
+	money_lbl.custom_minimum_size = Vector2(90, 0)
 	money_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	money_lbl.add_theme_font_size_override("font_size", 24)
+	money_lbl.add_theme_font_size_override("font_size", 18)
 	mh.add_child(money_lbl)
-	_ibtn(bar, "menu", "Menu", _toggle_menu, 130, true)
+	_ibtn(bar, "menu", "Menu", _toggle_menu, 100, true)
 	menu_row = HBoxContainer.new()
-	menu_row.position = Vector2(640, 18)
+	menu_row.position = Vector2(470, 8)
 	menu_row.add_theme_constant_override("separation", 8)
 	menu_row.visible = false
 	ui.add_child(menu_row)
 	new_btn = _btn(menu_row, "Nouveau bac", _new_game)
 	_btn(menu_row, "Banc d'essai", _bench)
+	for b in menu_row.get_children():
+		b.custom_minimum_size = Vector2(0, 44)
 
 	# en bas, une seule barre : les 4 onglets, puis les actions de l'onglet choisi
 	var bottom := HBoxContainer.new()
@@ -361,11 +369,20 @@ func _build_hud() -> void:
 	bottom_bar = bottom
 	bottom.add_theme_constant_override("separation", 8)
 	ui.add_child(bottom)
+	tools_btn = _ibtn(bottom, "outils", "Outils", _toggle_tools, 80)
+	tools_btn.toggle_mode = true
+	tools_box = HBoxContainer.new()
+	tools_box.add_theme_constant_override("separation", 8)
+	tools_box.visible = false
+	bottom.add_child(tools_box)
+	pop_btn = _ibtn(tools_box, "aide", "Infos", _toggle_pop, 72)
+	pop_btn.toggle_mode = true
 	for t in [["Soins", "soins"], ["Plantes", "plantes"], ["Boutique", "boutique"], ["Tests", "tests"]]:
-		var tb := _ibtn(bottom, t[1], t[0], _set_tab.bind(t[0]), 80)
+		var tb := _ibtn(tools_box, t[1], t[0], _set_tab.bind(t[0]), 80)
 		tb.toggle_mode = true
 		tab_btns[t[0]] = tb
-	bottom.add_child(VSeparator.new())
+	tools_box.add_child(VSeparator.new())
+	bottom = tools_box
 	var soins := _row(bottom, "Soins")
 	feed_btn = _ibtn(soins, "nourrir", "Nourrir", feed)
 	_badge(feed_btn, "repas")
@@ -390,12 +407,15 @@ func _build_hud() -> void:
 	_row(bottom, "Boutique")
 	_build_shop(ui)
 
-	hud_pop = _label(ui, Vector2(14, 92))
-	hud_msg = _label(ui, Vector2(14, 142))
-	hud_hint = _label(ui, Vector2(14, 192))
-	hud_hint.text = "Touche un poisson, une crevette ou un escargot pour voir sa fiche."
+	hud_msg = _label(ui, Vector2(14, 64))
+	pop_panel = PanelContainer.new()
+	pop_panel.position = Vector2(14, 96)
+	pop_panel.visible = false
+	ui.add_child(pop_panel)
+	hud_pop = Label.new()
+	pop_panel.add_child(hud_pop)
 	test_panel = PanelContainer.new()
-	test_panel.position = Vector2(view.size.x - 500, 100)
+	test_panel.position = Vector2(view.size.x - 500, 64)
 	test_panel.custom_minimum_size = Vector2(486, 0)
 	ui.add_child(test_panel)
 	hud_test = Label.new()
@@ -404,7 +424,7 @@ func _build_hud() -> void:
 
 	# fiche du poisson ou de la crevette
 	info_panel = PanelContainer.new()
-	info_panel.position = Vector2(14, 172)
+	info_panel.position = Vector2(14, 96)
 	ui.add_child(info_panel)
 	var iv := VBoxContainer.new()
 	info_panel.add_child(iv)
@@ -430,7 +450,9 @@ func _build_hud() -> void:
 	away_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
 	av.add_child(away_lbl)
 	_btn(av, "OK", func(): away_panel.visible = false)
-	_set_tab("Soins")
+	tab = ""
+	shop_panel.visible = false
+	_sync_tabs()
 
 
 func _icon(n: String) -> Texture2D:
@@ -442,10 +464,11 @@ func _ibtn(parent: Node, icon: String, text: String, cb: Callable, w := 84, side
 	var b := Button.new()
 	b.icon = _icon(icon)
 	b.text = text
-	if side:                                 # barre du haut : icône à gauche, plus bas
+	if side:                                 # barre du haut : petite, icône réduite à gauche
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.custom_minimum_size = Vector2(w, 72)
-		b.add_theme_font_size_override("font_size", 18)
+		b.expand_icon = true
+		b.custom_minimum_size = Vector2(w, 44)
+		b.add_theme_font_size_override("font_size", 15)
 		parent.add_child(b)
 		b.pressed.connect(cb)
 		return b
@@ -470,6 +493,31 @@ func _badge(b: Button, k: String) -> void:
 	badges[k] = l
 
 
+## Le bouton Outils déploie (ou replie) les onglets, leurs actions et le bouton d'infos.
+func _toggle_tools() -> void:
+	tools_box.visible = not tools_box.visible
+	tools_btn.set_pressed_no_signal(tools_box.visible)
+	if not tools_box.visible:
+		pop_panel.visible = false
+		pop_btn.set_pressed_no_signal(false)
+		_set_tab("Soins")
+		shop_panel.visible = false
+		tab = ""
+	_sync_tabs()
+
+
+func _toggle_pop() -> void:
+	pop_panel.visible = not pop_panel.visible
+
+
+func _sync_tabs() -> void:
+	for k in tab_rows:
+		tab_rows[k].visible = k == tab
+	for k in tab_btns:
+		tab_btns[k].set_pressed_no_signal(k == tab)
+	test_panel.visible = tab == "Tests" and tools_box.visible
+
+
 func _toggle_menu() -> void:
 	menu_row.visible = not menu_row.visible
 	new_btn.text = "Nouveau bac"
@@ -492,17 +540,15 @@ func _set_tab(t: String) -> void:
 	if t == tab and t == "Boutique" and shop_panel and shop_panel.visible:
 		t = "Soins"                      # toucher encore l'onglet referme la boutique
 	tab = t
-	for k in tab_rows:
-		tab_rows[k].visible = k == t
-	for k in tab_btns:
-		tab_btns[k].set_pressed_no_signal(k == t)
 	if shop_panel:
 		shop_panel.visible = t == "Boutique"
+	if test_panel:
+		_sync_tabs()
 
 
 func _build_shop(parent: Control) -> void:
 	shop_panel = PanelContainer.new()
-	shop_panel.position = Vector2(view.size.x * 0.5 - 420, 90)
+	shop_panel.position = Vector2(view.size.x * 0.5 - 420, 62)
 	parent.add_child(shop_panel)
 	var v := VBoxContainer.new()
 	shop_panel.add_child(v)
@@ -515,7 +561,7 @@ func _build_shop(parent: Control) -> void:
 	head.add_child(t)
 	_btn(head, "Fermer", _set_tab.bind("Soins")).custom_minimum_size = Vector2(120, 44)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(812, 392)
+	scroll.custom_minimum_size = Vector2(812, 420)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	v.add_child(scroll)
 	var list := VBoxContainer.new()
@@ -1315,14 +1361,13 @@ func _update_hud(hour: float, delta: float) -> void:
 			sh[0 if c.male else 1] += 1
 			if c.berried:
 				sh[3] += 1
-	hud_pop.text = "Guppys : %d mâles, %d femelles, %d jeunes, %d alevins   (alevins mangés : %d)\nCrevettes : %d mâles, %d femelles (%d grainées), %d jeunes   (mangées : %d)   Planorbes : %d (%d pontes)" % [
+	hud_pop.text = "Guppys : %d mâles, %d femelles, %d jeunes, %d alevins   (alevins mangés : %d)\nCrevettes : %d mâles, %d femelles (%d grainées), %d jeunes   (mangées : %d)   Planorbes : %d (%d pontes)\n\nTouche un poisson, une crevette ou un escargot pour voir sa fiche." % [
 		m, fe, young, fry, eaten_fry, sh[0], sh[1], sh[3], sh[2], eaten_shrimp, sn, clutches.size()]
 	msg_t -= delta
 	if msg_t <= 0.0:
 		hud_msg.text = ""
 	info_panel.visible = selected != null or sel_critter != null
-	hud_hint.visible = not info_panel.visible and not shop_panel.visible
-	hud_pop.visible = not shop_panel.visible
+
 	genes_btn.visible = selected != null
 	var price := 0.0
 	if selected:
@@ -1346,7 +1391,6 @@ func _update_hud(hour: float, delta: float) -> void:
 	co2_btn.set_pressed_no_signal(water.co2_on)
 	co2_btn.text = "CO2" if owned.co2 else "CO2 (boutique)"
 	lamp_btn.text = "Lampe " + str(LAMPS[lamp_i][0])
-	test_panel.visible = tab == "Tests"
 	if test_panel.visible:
 		var stems := 0
 		var rate := 0.0
