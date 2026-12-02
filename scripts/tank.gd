@@ -1396,8 +1396,13 @@ func on_death(f: Guppy) -> void:
 
 ## Une heure de jeu : les adultes libres mangent des alevins, les corps disparaissent.
 func _hourly() -> void:
-	if owned.distributeur and int(clock / 3600.0) % 24 == 12:
+	var hr := int(clock / 3600.0) % 24
+	if owned.distributeur and hr == 12:
 		_auto_feed()
+	if offline:
+		_offline_mating()
+	if hr == 9 and water.kh < 3.0 and (not vallis.is_empty() or not critters.is_empty()):
+		message("Eau qui s'adoucit (KH %.1f) : la Vallisneria ralentit et le pH devient instable. Un changement d'eau le remonte." % water.kh)
 	var hunters := 0
 	for g in fishes:
 		if not g.dead and not g.in_box and g.length >= 2.5:
@@ -1486,6 +1491,20 @@ func _hourly() -> void:
 
 
 # --- Temps ---------------------------------------------------------------------
+
+## Jeu fermé, les poissons ne nagent pas : on tire au sort des rencontres mâle-femelle,
+## puis le choix de la femelle (`try_mate`) décide comme en jeu.
+func _offline_mating() -> void:
+	var males: Array[Guppy] = []
+	for g in fishes:
+		if g.male and g.mature and not g.dead:
+			males.append(g)
+	if males.is_empty():
+		return
+	for f in fishes:
+		if not f.male and f.mature and not f.dead and randf() < 0.3:
+			try_mate(males[randi() % males.size()], f, randf() < 0.6)
+
 
 ## Distributeur : un repas par jour à midi. Hors ligne, les poissons mangent directement.
 func _auto_feed() -> void:
@@ -1590,15 +1609,19 @@ func _frame(delta: float) -> void:
 
 ## Les poissons s'écartent un peu les uns des autres, et les poissons libres contournent le pondoir.
 func _separate(delta: float) -> void:
-	var live: Array[Guppy] = []
+	var live: Array[Fish] = []
 	for g in fishes:
 		if not g.dead:
 			live.append(g)
+	for c in corys:                          # les Corydoras s'écartent aussi (plus de poissons superposés)
+		if not c.dead:
+			live.append(c)
 	for i in live.size():
 		var a := live[i]
+		var a_box: bool = a is Guppy and a.in_box
 		for j in range(i + 1, live.size()):
 			var b := live[j]
-			if a.in_box != b.in_box:
+			if a_box != (b is Guppy and b.in_box):
 				continue
 			var d := a.pos - b.pos
 			var r := 18.0 * (a.body_scale + b.body_scale)
@@ -1608,8 +1631,24 @@ func _separate(delta: float) -> void:
 				a.pos += push * 0.5
 				b.pos -= push * 0.5
 	for g in live:
-		if not g.in_box:
+		if not (g is Guppy and g.in_box):
 			g.pos = g.pos.move_toward(keep_out(g.pos), 120.0 * delta)
+	# crevettes et escargots : écartement sur le sol (largeur, profondeur)
+	var cr: Array[Critter] = []
+	for c in critters:
+		if not c.dead and c.hop <= 0.0:
+			cr.append(c)
+	for i in cr.size():
+		var a := cr[i]
+		for j in range(i + 1, cr.size()):
+			var b := cr[j]
+			var d := Vector2(a.pos.x - b.pos.x, a.pos.z - b.pos.z)
+			var r := (a.length + b.length) * StemPlant.PX_PER_CM * 0.35
+			var dist := d.length()
+			if dist < r and dist > 0.01 and absf(a.pos.y - b.pos.y) < r:
+				var push := d / dist * minf(r - dist, 20.0 * delta) * 0.5
+				a.pos += Vector3(push.x, 0, push.y)
+				b.pos -= Vector3(push.x, 0, push.y)
 
 
 ## Point équivalent hors du pondoir (pour les poissons libres).
