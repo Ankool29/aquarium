@@ -1,4 +1,4 @@
-# Étape 8 — premières nouvelles espèces (à valider)
+# Étape 8 — premières nouvelles espèces (validée)
 
 Recherche : `RECHERCHE_ESPECES_1.md`. Quatre espèces, chacune vendue en boutique avec sa fiche d'élevage.
 
@@ -32,3 +32,10 @@ Recherche : `RECHERCHE_ESPECES_1.md`. Quatre espèces, chacune vendue en boutiqu
 
 ## Hors étape
 Platy, porte-épée, Otocinclus, autres plantes de `IDEES_ESPECES.md`.
+
+## Vérifié (tools/test_species.gd, 40 jours)
+- Corydoras : ponte au premier changement d'eau (≈ 380 œufs en paquets sur la vitre), un peu plus de la moitié mangés par les adultes, ~25 petits éclos ; ponte suivante 10 jours plus tard.
+- Vallisneria : rubans de 18 cm en 40 jours (~0,7 cm/jour), premiers stolons ; pousse qui ralentit quand le KH tombe sous 3.
+- Mousse : 3 cm → 7,6 cm en 40 jours en lumière moyenne.
+- Endler : hybrides guppy × Endler dès la première portée ; quelques Endler purs quand deux Endler s'accouplent.
+- Sauvegarde : Corydoras, Vallisneria et mousse retrouvés après rechargement (`tools/test_save.gd`).

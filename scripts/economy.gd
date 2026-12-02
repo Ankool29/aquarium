@@ -16,6 +16,12 @@ const ITEMS := [
 		"Crevette de 3 à 4 cm qui broute le biofilm, les restes et les algues. Très sensible à l'ammoniaque et aux nitrites ; un GH d'au moins 4 pour réussir ses mues. La femelle porte ses œufs 30 jours, les petits naissent formés et les guppys les mangent sans plantes denses."],
 	["planorbes", "2 planorbes", 2.0, "animal", 2, "Crevettes et escargots",
 		"Escargot hermaphrodite qui mange restes et algues. Il pond quand la nourriture abonde : trop nourrir le bac le fait pulluler, sans restes il dépérit."],
+	["corydoras", "6 Corydoras\nbronze", 18.0, "animal", 6, "Poissons",
+		"Corydoras bronze (Corydoras aeneus), poisson de fond de 6 à 7 cm qui fouille le sable et mange les restes tombés. Grégaire : au moins 6. Eau 25 à 28 °C. Vit 5 à 10 ans et plus. Un grand changement d'eau un peu plus fraîche déclenche la ponte : position en T, 100 à 200 œufs collés sur la vitre, éclosion en 3 jours à 28 °C, une semaine à 20 °C ; les adultes en mangent une partie."],
+	["vallisneria", "3 pieds de\nVallisneria", 4.0, "animal", 3, "Plantes",
+		"Vallisneria : longs rubans qui montent jusqu'à la surface. S'étend toute seule par stolons sous le sable ; à éclaircir en mode Taille. Aime l'eau dure et calcaire, pousse mal si le KH est bas. Pas besoin de CO2."],
+	["mousse", "Mousse de Java", 3.0, "animal", 1, "Plantes",
+		"Mousse de Java : coussin posé sur la roche qui grossit de 1 à 4 cm par mois selon la lumière. Elle cache les alevins et les bébés crevettes et retient le biofilm dont les crevettes se nourrissent. Se taille."],
 	["bouture", "Bouture\nde Rotala", 2.0, "animal", 1, "Plantes",
 		"Plante à tiges (Rotala). Pousse vite avec beaucoup de lumière, du CO2 et de l'engrais, rougit sous forte lumière. Se taille et se bouture. Touchez le sable pour la planter."],
 	["lampe_forte", "Lampe forte", 25.0, "gear", 1, "Accessoires",
@@ -52,6 +58,10 @@ const STRAINS := [
 		"Fond bleu récessif : sans pigments jaunes ni rouges. Queue verte portée par l'X."],
 	["Albinos queue rouge", 12.0, [[], ["Rdt"], ["a"]], [["Rdt"], ["a"]],
 		"Albinos récessif aux yeux rouges : deux copies du gène nécessaires. Queue rouge portée par l'X et le Y."],
+	["Endler sauvage", 10.0, [["Grt"], ["Var"], []], [["Grt"], []],
+		"Endler (Poecilia wingei), cousin du guppy : 2,5 cm au plus, eau dure 24 à 30 °C, 5 à 25 petits tous les 23 jours environ, femelles prêtes vers 2 mois. Il se croise avec le guppy et les petits sont fertiles : gardez-le seul pour une lignée pure, qui se vend plus cher qu'un hybride.", 1.0],
+	["Endler queue rouge", 11.0, [[], ["Rdt", "Var"], []], [["Rdt"], []],
+		"Endler (Poecilia wingei) : 2,5 cm au plus, 5 à 25 petits tous les 23 jours environ. Queue rouge et taches portées par le Y : du père à tous ses fils. Se croise avec le guppy (petits fertiles).", 1.0],
 ]
 
 
@@ -123,6 +133,10 @@ static func guppy_price(f: Guppy, fishes: Array) -> float:
 		for t in ["blond", "doré", "albinos", "bleu"]:
 			if t in _traits(g):
 				p += 0.8
+	if g.wingei >= 0.95:
+		p *= 1.3                      # lignée Endler pure
+	elif g.wingei > 0.05:
+		p *= 0.7                      # hybride guppy × Endler
 	p *= clampf(f.health, 0.3, 1.0) * (1.0 - 0.12 * g.inbreeding())
 	return clampf(snappedf(p, 0.1), 0.5, 8.0)
 
@@ -141,7 +155,9 @@ static func _traits(g: Genome) -> Array:
 	return t
 
 
-static func critter_price(c: Critter) -> float:
+static func critter_price(c) -> float:
 	if c.dead or not c.mature:
 		return 0.0
+	if c is Cory:
+		return 2.5
 	return 0.8 if c.kind == Critter.Kind.SHRIMP else 0.1

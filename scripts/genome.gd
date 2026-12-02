@@ -13,6 +13,7 @@ const BASE := ["b", "g", "a", "r"]          # blond, doré, albinos, bleu : réc
 const LOAD := ["L0", "L1", "L2", "L3", "L4", "L5"]
 const POLY := {"tail": 5, "orange": 4, "size": 3}
 
+var wingei := 0.0                 # part Endler (Poecilia wingei) : 0 = guppy, 1 = Endler pur
 var c1 := {}
 var c2 := {}
 var auto := {}                              # nom -> [allèle mère, allèle père]
@@ -47,6 +48,7 @@ static func founder(male: bool, x_genes: Array, y_genes: Array, recessive_het: A
 ## Un petit de cette mère et de ce père.
 static func cross(mom: Genome, dad: Genome) -> Genome:
 	var g := Genome.new()
+	g.wingei = (mom.wingei + dad.wingei) * 0.5   # part Endler : hybrides fertiles (Seriously Fish)
 	# X de la mère : ses deux X se mélangent (gène par gène, choix de jeu simple)
 	g.c1 = _chrom(false)
 	for k in XY_SHARED + X_ONLY:

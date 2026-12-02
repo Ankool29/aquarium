@@ -49,8 +49,10 @@ var seed_val := 0.0
 func init_genome(g: Genome, age_days: float) -> void:
 	genome = g
 	male = g.is_male()
-	adult_len = (3.0 if male else 5.0) * g.size_factor()
-	mature_age = MALE_MATURE if male else randf_range(70.0, 140.0)
+	# Endler : 2,5 cm au plus, femelles plus rondes ; maturité vers 2 mois (Seriously Fish)
+	var w := g.wingei
+	adult_len = (lerpf(3.0, 2.2, w) if male else lerpf(5.0, 2.8, w)) * g.size_factor()
+	mature_age = lerpf(MALE_MATURE, 35.0, w) if male else lerpf(randf_range(70.0, 140.0), randf_range(55.0, 65.0), w)
 	seed_val = float(id % 97) * 1.7
 	age = 0.0
 	_grow(age_days)
@@ -173,12 +175,13 @@ func _reproduce(days: float, tf: float) -> void:
 	elif mature and sperm.size() > 0:
 		pregnant = true
 		gest_t = 0.0
-		gest_len = GESTATION / tf * (0.85 if sperm.size() >= 2 else 1.0)   # Evans & Magurran 2000
+		gest_len = lerpf(GESTATION, 23.5, genome.wingei) / tf * (0.85 if sperm.size() >= 2 else 1.0)   # Evans & Magurran 2000 ; Endler 23-24 j
 
 
 ## Taille de la portée : 10 à 40 selon la femelle, plus avec plusieurs pères, moins si consanguine.
 func brood_size() -> int:
-	var n := lerpf(10.0, 40.0, clampf((length - 3.0) / 3.0, 0.0, 1.0)) * randf_range(0.7, 1.3)
+	var w := genome.wingei                    # Endler : 5 à 25 petits (Seriously Fish)
+	var n := lerpf(lerpf(10.0, 5.0, w), lerpf(40.0, 25.0, w), clampf((length / adult_len - 0.6) / 0.4, 0.0, 1.0)) * randf_range(0.7, 1.3)
 	if sperm.size() >= 2:
 		n *= 1.3
 	n *= 1.0 - 0.1 * genome.inbreeding()
@@ -294,6 +297,10 @@ func describe() -> String:
 	var grown := mature or (male and age >= MALE_LOOK)
 	var s := ("Mâle" if male else "Femelle") if grown else "Alevin"
 	s += " n°%d · %s · %.1f cm" % [id, age_text(), length]
+	if genome.wingei >= 0.95:
+		s += " · Endler"
+	elif genome.wingei > 0.05:
+		s += " · hybride guppy × Endler (%d %% Endler)" % roundi(genome.wingei * 100.0)
 	if dead:
 		return s + " — mort (" + cause + ")"
 	s += " · santé %d %% · faim %d %%" % [round(health * 100), round(hunger * 100)]

@@ -13,3 +13,7 @@ Défauts connus, mis à jour au fil de l'eau.
 - Étape 7 : pendant le temps hors ligne, pas de nouvel accouplement (les femelles fécondées continuent leur gestation) ; les poissons restent à leur place.
 - Étape 7 : la boutique cache le milieu du bac quand elle est ouverte (corrigé en 7 bis : icônes, cartes avec aperçu).
 - Étape 7 bis : les femelles de la boutique gardent leur gris sauvage (pas de couleur de fond blond/doré/albinos sur l'aperçu femelle) ; police par défaut de Godot.
+- Étape 8 : les Endler utilisent les sprites du guppy réduits ; les femelles Endler ont le gris de la femelle guppy.
+- Étape 8 : les Corydoras ne s'évitent pas entre eux et peuvent se superposer en fouillant au même endroit.
+- Étape 8 : la Vallisneria est dessinée en rubans unis (pas de sprite PixelLab) ; la mousse ne s'étend pas d'un support à l'autre.
+- Étape 8 : le KH chute vite dans un bac très peuplé (nitrification) : la Vallisneria ralentit ; voir s'il faut un conseil en jeu.

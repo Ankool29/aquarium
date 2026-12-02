@@ -14,7 +14,7 @@ func _snap(t) -> Dictionary:
 		genomes.append([f.id, f.age, f.genome.genotype_text(), f.sperm.size(), f.pregnant])
 	return {"clock": t.clock, "money": t.money, "fish": genomes, "critters": t.critters.size(),
 		"stems": t.plants.map(func(p): return p.live_stems()), "no3": t.water.no3, "algae": t.algae.diatoms,
-		"stock": t.stock.duplicate(), "owned": t.owned.duplicate(), "cuttings": t.cuttings.size()}
+		"stock": t.stock.duplicate(), "owned": t.owned.duplicate(), "cuttings": t.cuttings.size(), "corys": t.corys.size(), "vallis": t.vallis.size(), "moss": t.moss_total()}
 
 
 func _initialize() -> void:
@@ -28,9 +28,15 @@ func _process(_d: float) -> bool:
 	if phase == 0:
 		if frames == 2:
 			tank.speed_i = 3
-			tank._buy(Economy.ITEMS[9])          # distributeur
+			tank.money += 100.0
+			for it in Economy.ITEMS:
+				if it[0] == "distributeur":
+					tank._buy(it)
 			tank._buy_strain(Economy.STRAINS[6]) # albinos
 			tank._test_strip()
+			for it in Economy.ITEMS:
+				if it[0] in ["corydoras", "vallisneria", "mousse"]:
+					tank._buy(it)
 		if tank.clock > 20.0 * 86400.0:
 			tank.speed_i = 0
 			before = _snap(tank)
@@ -60,6 +66,7 @@ func _process(_d: float) -> bool:
 				same += 1
 	print("Guppys : %d avant, %d après, %d retrouvés avec le même génome et la même réserve de sperme" % [before.fish.size(), after.fish.size(), same])
 	print("Crevettes+planorbes : ", before.critters, " -> ", after.critters)
+	print("Corydoras ", before.corys, " -> ", after.corys, " | Vallisneria ", before.vallis, " -> ", after.vallis, " | mousse ", before.moss, " -> ", after.moss)
 	print("Résumé :\n", tank.away_lbl.text)
 	print("Tests gardés : ", tank.tests)
 	tank.use_save = false

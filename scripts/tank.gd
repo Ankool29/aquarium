@@ -55,7 +55,19 @@ var algae := Algae.new()
 var shrimp_tex: Array[Texture2D] = []
 var snail_tex: Array[Texture2D] = []
 var shrimp_walk: Array = []
-var sel_critter: Critter
+var sel_critter = null                   # crevette, escargot ou Corydoras touché
+# --- étape 8 : Corydoras, Vallisneria, mousse de Java ---
+const MAX_CORY := 40
+const MAX_VALLIS := 30
+var corys: Array[Cory] = []
+var cory_tex: Array[Texture2D] = []
+var cory_eggs: Array = []                # œufs sur la vitre : {x, y, n, t, len}
+var last_big_change := -99.0             # jour du dernier grand changement d'eau
+var eaten_eggs := 0
+var vallis: Array[Vallis] = []
+var mosses: Array = []                   # {x, y, d, cm, v} ; cm = diamètre du coussin
+var moss_nodes: Array[Sprite2D] = []
+var moss_tex: Array[Texture2D] = []
 var eaten_shrimp := 0
 var glass_mat: ShaderMaterial
 var hair_node: Node2D
@@ -133,6 +145,8 @@ func _ready() -> void:
 	snail_tex = _frames("res://art/snail/rot_%d.png")
 	for d in 8:
 		shrimp_walk.append(_frames("res://art/shrimp/walk_" + str(d) + "_%d.png"))
+	cory_tex = _frames("res://art/cory/rot_%d.png")
+	moss_tex = [load("res://art/moss/moss_0.png"), load("res://art/moss/moss_1.png")]
 	light = CanvasModulate.new()
 	add_child(light)
 	# les outils de test (--script) et l'option « nosave » partent d'un bac neuf, sans sauvegarde ni boutique
@@ -219,6 +233,90 @@ func _spawn_critter(k: Critter.Kind, age_days: float, is_male: bool, at: Vector3
 		c.setup(snail_tex)
 	critters.append(c)
 	return c
+
+
+func _spawn_cory(age_days: float, is_male: bool, at: Vector3) -> Cory:
+	var c := Cory.new()
+	c.id = next_id
+	next_id += 1
+	c.view = view
+	c.tank = self
+	c.bounds_min = Vector3(free_min.x, 8.0, free_min.z)
+	c.bounds_max = free_max
+	c.init(age_days, is_male)
+	c.pos = at.clamp(c.bounds_min, c.bounds_max)
+	c.yaw = randf() * TAU
+	add_child(c)
+	c.setup(cory_tex, shadow_tex)
+	corys.append(c)
+	return c
+
+
+func _add_vallis(x: float, d: float, n_leaves: int, len_cm: float) -> Vallis:
+	var v := Vallis.new()
+	v.view = view
+	v.tank = self
+	v.base_x = clampf(x, 60.0, view.size.x - 60.0)
+	v.depth = clampf(d, 20.0, 380.0)
+	add_child(v)
+	v.setup(n_leaves, len_cm)
+	vallis.append(v)
+	return v
+
+
+## Coussin de mousse : sur la roche si elle est libre, sinon sur le sable.
+func _add_moss(size_cm: float) -> void:
+	var on_rock := true
+	for m in mosses:
+		if m.y > 0.0:
+			on_rock = false
+	var m := {"x": rock_x + randf_range(-25, 25), "y": 38.0, "d": 76.0, "cm": size_cm, "v": randi() % 2} if on_rock \
+		else {"x": randf_range(150, view.size.x - 150), "y": 0.0, "d": randf_range(40, 220), "cm": size_cm, "v": randi() % 2}
+	mosses.append(m)
+	_moss_node(m)
+
+
+func _moss_node(m: Dictionary) -> void:
+	var sp := Sprite2D.new()
+	var tex: Texture2D = moss_tex[m.v]
+	sp.texture = tex
+	sp.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	var mt := ShaderMaterial.new()
+	mt.shader = load("res://shaders/pixel_sharp.gdshader")
+	mt.set_shader_parameter("tex_size", Vector2(tex.get_width(), tex.get_height()))
+	mt.set_shader_parameter("fog", view.fog(m.d))
+	sp.material = mt
+	sp.modulate = Color(1.15, 1.2, 1.1)              # un peu plus clair que le sprite brut
+	sp.z_index = view.order(m.d) + 1
+	add_child(sp)
+	moss_nodes.append(sp)
+	_place_moss(moss_nodes.size() - 1)
+
+
+func _place_moss(i: int) -> void:
+	var m: Dictionary = mosses[i]
+	var sp := moss_nodes[i]
+	var k: float = m.cm * StemPlant.PX_PER_CM / 64.0 * view.scale(m.d)   # le sprite fait 64 px de large
+	sp.scale = Vector2(k, k)
+	sp.position = view.project(Vector3(m.x, m.y, m.d)) - Vector2(0, 26.0 * k)
+
+
+func moss_total() -> float:
+	var t := 0.0
+	for m in mosses:
+		t += m.cm
+	return t
+
+
+## Part des alevins et bébés crevettes qui échappent aux adultes grâce aux cachettes.
+func cover() -> float:
+	var stems := 0
+	for pl in plants:
+		stems += pl.live_stems()
+	var leaves := 0
+	for v in vallis:
+		leaves += v.leaves.size()
+	return clampf(stems / 80.0 + leaves / 150.0 + moss_total() / 40.0, 0.0, 0.85)
 
 
 func _count(k: Critter.Kind) -> int:
@@ -606,7 +704,8 @@ func _shop_show(cat: String) -> void:
 	var first: Array = []
 	if cat == "Poissons":
 		for st in Economy.STRAINS:
-			var e := ["Guppy " + st[0], st[1], _buy_strain.bind(st), "", Economy.GUPPY_DESC + "\n\n" + st[4], _strain_preview.bind(st)]
+			var endler: bool = st.size() > 5
+			var e := [st[0] if endler else "Guppy " + st[0], st[1], _buy_strain.bind(st), "", st[4] if endler else Economy.GUPPY_DESC + "\n\n" + st[4], _strain_preview.bind(st)]
 			_card(shop_grid, e, _strain_preview(st))
 			if first.is_empty():
 				first = e
@@ -624,6 +723,9 @@ func _item_preview(it: Array) -> Control:
 	var tex: Texture2D
 	match it[0]:
 		"crevettes": tex = shrimp_tex[0]
+		"corydoras": tex = cory_tex[0]
+		"vallisneria": tex = _icon("plantes")
+		"mousse": tex = moss_tex[0]
 		"planorbes": tex = snail_tex[0]
 		"repas": tex = _icon("nourrir")
 		"gouttes": tex = _icon("pipette")
@@ -710,9 +812,8 @@ func _card(parent: Node, e: Array, preview: Control) -> void:
 ## Aperçu d'un couple : le mâle et la femelle dessinés avec le shader de couleurs de leurs gènes.
 func _strain_preview(st: Array) -> Control:
 	var box := Control.new()
-	var m: Array = st[2]
-	var fe: Array = st[3]
-	var genomes := [Genome.founder(true, m[0], m[1], [], m[2]), Genome.founder(false, fe[0], [], [], fe[1])]
+	var genomes := _strain_genomes(st)
+	var k: float = lerpf(1.0, 0.75, genomes[0].wingei)      # l'Endler est plus petit
 	for i in 2:
 		var f := Guppy.new()
 		f.tank = self
@@ -725,7 +826,7 @@ func _strain_preview(st: Array) -> Control:
 		r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		r.size = Vector2(92, 92)
+		r.size = Vector2(92, 92) * k
 		r.position = Vector2(-4, -14) if i == 0 else Vector2(54, 10)
 		box.add_child(r)
 		f.mat.set_shader_parameter("amplitude", 1.6)
@@ -809,6 +910,17 @@ func _buy(it: Array) -> void:
 		"animal":
 			match it[0]:
 				"crevettes": _add_shrimp()
+				"corydoras":
+					for i in 6:
+						_spawn_cory(randf_range(260.0, 400.0), i < 3, Vector3(randf_range(200, view.size.x - 200), 20, randf_range(60, 300)))
+					message("6 Corydoras ajoutés : ils fouillent le sable. Un grand changement d'eau peut lancer la ponte.")
+				"vallisneria":
+					for i in 3:
+						_add_vallis(randf_range(150, view.size.x - 150), randf_range(260, 370), 4, 8.0)
+					message("3 pieds de Vallisneria plantés au fond : ils s'étendront par stolons.")
+				"mousse":
+					_add_moss(3.0)
+					message("Mousse de Java posée : elle cachera les petits en grossissant.")
 				"planorbes": _add_snails()
 				"bouture":
 					var nodes := []
@@ -826,11 +938,22 @@ func _buy_strain(st: Array) -> void:
 	var w := view.size.x
 	var m: Array = st[2]
 	var fe: Array = st[3]
-	var a := _spawn(Genome.founder(true, m[0], m[1], [], m[2]), randf_range(120.0, 160.0), Vector3(randf_range(200, w - 200), 400, 150))
-	var b := _spawn(Genome.founder(false, fe[0], [], [], fe[1]), randf_range(120.0, 160.0), Vector3(randf_range(200, w - 200), 400, 150))
+	var gs := _strain_genomes(st)
+	var a := _spawn(gs[0], randf_range(120.0, 160.0), Vector3(randf_range(200, w - 200), 400, 150))
+	var b := _spawn(gs[1], randf_range(120.0, 160.0), Vector3(randf_range(200, w - 200), 400, 150))
 	a.health = 1.0
 	b.health = 1.0
 	message("Couple %s ajouté (n°%d et n°%d)." % [st[0], a.id, b.id])
+
+
+## Mâle et femelle d'une souche de la boutique (part Endler en 6e case pour les Endler).
+func _strain_genomes(st: Array) -> Array:
+	var m: Array = st[2]
+	var fe: Array = st[3]
+	var gs := [Genome.founder(true, m[0], m[1], [], m[2]), Genome.founder(false, fe[0], [], [], fe[1])]
+	for g in gs:
+		g.wingei = st[5] if st.size() > 5 else 0.0
+	return gs
 
 
 func _test_strip() -> void:
@@ -861,9 +984,16 @@ func _sell_selected() -> void:
 			return
 		money += p
 		message("Vendu %s." % Economy.euros(p))
+		_drop_sel()
+
+
+func _drop_sel() -> void:
+	if sel_critter is Cory:
+		corys.erase(sel_critter)
+	else:
 		critters.erase(sel_critter)
-		sel_critter.queue_free()
-		sel_critter = null
+	sel_critter.queue_free()
+	sel_critter = null
 
 
 func _new_game() -> void:
@@ -878,6 +1008,7 @@ func _new_game() -> void:
 func _change_water() -> void:
 	water.change_water(0.25)
 	algae.change_water(0.25)
+	last_big_change = clock / 86400.0            # déclenche la ponte des Corydoras (Fishkeeper)
 
 
 func _add_shrimp() -> void:
@@ -937,9 +1068,7 @@ func _set_box(f: Guppy, inside: bool) -> void:
 
 func _remove_selected() -> void:
 	if sel_critter:
-		critters.erase(sel_critter)
-		sel_critter.queue_free()
-		sel_critter = null
+		_drop_sel()
 		return
 	if selected == null:
 		return
@@ -965,6 +1094,13 @@ func feed() -> void:
 	if boxed:
 		for i in 3:
 			flakes.append([Vector3(randf_range(box_min.x, box_max.x), box_max.y, (box_min.z + box_max.z) * 0.5), 0.0])
+	# pastilles qui coulent vite pour les Corydoras (3e case : les guppys les laissent)
+	var cm := 0.0
+	for c in corys:
+		if not c.dead:
+			cm += c.mass
+	for i in int(ceil(cm * 1000.0 * 0.02 / Guppy.FLAKE_MG)):
+		flakes.append([Vector3(randf_range(view.size.x * 0.15, view.size.x * 0.85), 60.0, randf_range(40, 330)), 0.0, true])
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -982,6 +1118,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		for c in critters:
 			var d := c.position.distance_to(event.position)
 			if d < best * 0.8:
+				best = d
+				sel_critter = c
+				selected = null
+		for c in corys:
+			var d := c.position.distance_to(event.position)
+			if d < best:
 				best = d
 				sel_critter = c
 				selected = null
@@ -1005,6 +1147,18 @@ func _touch_plants(at: Vector2) -> bool:
 		return true
 	if not prune_mode:
 		return false
+	for v in vallis:
+		if at.distance_to(v.base_screen()) < 30.0:
+			vallis.erase(v)
+			v.queue_free()
+			message("Pied de Vallisneria arraché.")
+			return true
+	for i in mosses.size():
+		var mp := view.project(Vector3(mosses[i].x, mosses[i].y, mosses[i].d))
+		if at.distance_to(mp - Vector2(0, 12)) < maxf(mosses[i].cm * 6.0, 26.0) and mosses[i].cm > 3.0:
+			mosses[i].cm *= 0.6
+			message("Mousse taillée.")
+			return true
 	var hit = null
 	var bd := 26.0
 	for pl in plants:
@@ -1032,7 +1186,7 @@ func nearest_flake(p: Vector3, boxed: bool):
 	var best = null
 	var bd := 900.0                      # la nourriture qui tombe se voit de loin
 	for f in flakes:
-		if _in_box(f[0]) != boxed:
+		if _in_box(f[0]) != boxed or f.size() > 2:
 			continue
 		var d: float = p.distance_to(f[0])
 		if d < bd:
@@ -1043,7 +1197,7 @@ func nearest_flake(p: Vector3, boxed: bool):
 
 func try_eat(g: Guppy) -> bool:
 	for i in flakes.size():
-		if g.pos.distance_to(flakes[i][0]) < 24.0:
+		if flakes[i].size() < 3 and g.pos.distance_to(flakes[i][0]) < 24.0:
 			flakes.remove_at(i)
 			water.eat(Guppy.FLAKE_MG)
 			return true
@@ -1158,6 +1312,64 @@ func graze(need: float, grams: float, days: float, snail: bool) -> float:
 	return got
 
 
+## Fouilleurs (Corydoras) : paillettes tombées et restes, pas les algues.
+func scavenge(need: float) -> float:
+	var got := 0.0
+	for i in range(flakes.size() - 1, -1, -1):
+		if got >= need:
+			break
+		if flakes[i][0].y <= 8.0:
+			flakes.remove_at(i)
+			got += Guppy.FLAKE_MG
+			water.eat(Guppy.FLAKE_MG)
+	var w := minf(water.waste * 0.5, maxf(need - got, 0.0))
+	water.waste -= w
+	return got + w
+
+
+func cory_count() -> int:
+	var n := 0
+	for c in corys:
+		if not c.dead and not c.is_fry():
+			n += 1
+	return n
+
+
+func cory_center(me: Cory) -> Vector3:
+	var c := Vector3.ZERO
+	var n := 0
+	for o in corys:
+		if o != me and not o.dead:
+			c += o.pos
+			n += 1
+	return c / n if n > 0 else me.pos
+
+
+## Ponte possible : grand changement d'eau depuis moins de 2 jours, un mâle adulte, un groupe.
+func cory_spawn_ready(f: Cory) -> bool:
+	if clock / 86400.0 - last_big_change > 2.0 or cory_count() < 3:
+		return false
+	for c in corys:
+		if c.male and c.mature and not c.dead:
+			return true
+	return false
+
+
+## Position en T, puis œufs collés en petits paquets sur la vitre avant.
+func cory_spawn(f: Cory, n: int) -> void:
+	var packs := randi_range(4, 7)
+	var hatch := lerpf(7.0, 3.0, clampf((water.temp - 20.0) / 8.0, 0.0, 1.0))   # Wikipedia, FishBase
+	for i in packs:
+		cory_eggs.append({"x": clampf(f.pos.x + randf_range(-220, 220), 60.0, view.size.x - 60.0),
+			"y": randf_range(15.0, 160.0), "n": maxi(n / packs, 1), "t": hatch, "len": hatch})
+	message("Les Corydoras ont pondu : environ %d œufs collés sur la vitre." % n)
+
+
+func on_cory_death(c: Cory) -> void:
+	away.deaths[c.cause] = away.deaths.get(c.cause, 0) + 1
+	message("Le Corydoras n°%d est mort (%s)." % [c.id, c.cause])
+
+
 func has_male_shrimp() -> bool:
 	for c in critters:
 		if c.kind == Critter.Kind.SHRIMP and c.male and c.mature and not c.dead:
@@ -1190,7 +1402,7 @@ func _hourly() -> void:
 	for g in fishes:
 		if not g.dead and not g.in_box and g.length >= 2.5:
 			hunters += 1
-	var p := hunters * CANNIBAL * (1.0 - PLANT_COVER)
+	var p := hunters * CANNIBAL * (1.0 - clampf(PLANT_COVER + moss_total() / 40.0, 0.0, 0.85))
 	var keep: Array[Guppy] = []
 	for g in fishes:
 		var gone := false
@@ -1210,8 +1422,7 @@ func _hourly() -> void:
 	var stems := 0
 	for pl in plants:
 		stems += pl.live_stems()
-	var cover := clampf(stems / 80.0, 0.0, 0.85)
-	var ps := hunters * SHRIMP_PREY * (1.0 - cover)
+	var ps := hunters * SHRIMP_PREY * (1.0 - cover())
 	var kc: Array[Critter] = []
 	for c in critters:
 		var gone := false
@@ -1227,6 +1438,40 @@ func _hourly() -> void:
 		else:
 			kc.append(c)
 	critters = kc
+	# œufs de Corydoras : les adultes en mangent une partie (PlanetCatfish), éclosion selon la température
+	var adults := cory_count()
+	var ek: Array = []
+	for e in cory_eggs:
+		var lost := 0
+		for j in e.n:
+			if randf() < 0.0015 * adults:
+				lost += 1
+		e.n -= lost
+		eaten_eggs += lost
+		e.t -= 1.0 / 24.0
+		if e.n <= 0:
+			continue
+		if e.t > 0.0:
+			ek.append(e)
+			continue
+		for j in mini(e.n, maxi(MAX_CORY - corys.size(), 0)):
+			_spawn_cory(0.0, randf() < 0.5, Vector3(e.x + randf_range(-20, 20), 10, randf_range(20, 80)))
+	cory_eggs = ek
+	var kco: Array[Cory] = []
+	for c in corys:
+		var gone := false
+		if not c.dead and c.is_fry() and randf() < p * 0.5:
+			gone = true                           # les petits Corydoras restent au fond, moins exposés
+			eaten_fry += 1
+		if c.dead and c.pos.y <= 7.0 and randf() < 1.0 / 24.0:
+			gone = true
+		if gone:
+			if c == sel_critter:
+				sel_critter = null
+			c.queue_free()
+		else:
+			kco.append(c)
+	corys = kco
 	# éclosion des pontes de planorbe
 	var kept: Array = []
 	for cl in clutches:
@@ -1254,6 +1499,10 @@ func _auto_feed() -> void:
 		if not g.dead and g.hunger > 0.2:
 			eaten += minf(g.mass * 1000.0 * 0.03, Guppy.FLAKE_MG * 3.0)
 			g.hunger = 0.0
+	for c in corys:
+		if not c.dead and c.hunger > 0.2:
+			eaten += c.mass * 1000.0 * 0.02
+			c.hunger = 0.0
 	water.eat(eaten)
 
 
@@ -1284,19 +1533,37 @@ func _sim_step() -> void:
 	for c in critters:
 		if not c.dead:
 			mass += c.mass
+	for c in corys:
+		if not c.dead:
+			mass += c.mass
 	water.biomass = mass
 	var hour_now := fmod(clock / 3600.0, 24.0)
 	water.lights = hour_now >= LIGHT_ON and hour_now < LIGHT_OFF
 	for pl in plants:
 		pl.grow(STEP_SECONDS / 86400.0, water, LAMPS[lamp_i][1])
+	var dt := STEP_SECONDS / 86400.0
+	for v in vallis.duplicate():
+		if v.grow(dt, water, LAMPS[lamp_i][1]) and vallis.size() < MAX_VALLIS:
+			var a := randf() * TAU                   # stolon : un nouveau pied à quelques centimètres
+			_add_vallis(v.base_x + cos(a) * randf_range(60, 130), v.depth + sin(a) * randf_range(30, 70), 1, 2.0)
+	if water.lights:
+		var par: float = LAMPS[lamp_i][1]
+		for i in mosses.size():                      # mousse : 1 à 4 cm par mois selon la lumière (Superior Shrimp)
+			mosses[i].cm = minf(mosses[i].cm + 0.15 * par / (par + 80.0) * dt * 24.0 / (LIGHT_OFF - LIGHT_ON), 10.0)
+	var mt := moss_total()
+	algae.biofilm = minf(algae.biofilm + mt * 0.6 * dt, Algae.BIOFILM_CAP + mt * 4.0)   # la mousse retient le biofilm
 	var vigor := 0.0
 	for pl in plants:
 		vigor = maxf(vigor, clampf(pl.rate_avg / 0.6, 0.0, 1.0))
+	for v in vallis:
+		vigor = maxf(vigor, clampf(v.rate_avg / 1.5, 0.0, 1.0))
 	algae.grow(STEP_SECONDS / 86400.0, water, LAMPS[lamp_i][1] if water.lights else 0.0, vigor)
 	water.step(STEP_SECONDS / 86400.0)
 	for g in fishes.duplicate():
 		g.live(STEP_SECONDS / 3600.0, water)
 	for c in critters.duplicate():
+		c.live(STEP_SECONDS / 3600.0, water)
+	for c in corys.duplicate():
 		c.live(STEP_SECONDS / 3600.0, water)
 	if int(clock) % 3600 == 0:
 		_hourly()
@@ -1316,6 +1583,8 @@ func _frame(delta: float) -> void:
 	glass_mat.set_shader_parameter("cover", algae.glass_cover())
 	glass_mat.set_shader_parameter("brown", algae.diatoms / gd if gd > 0.0 else 0.5)
 	hair_node.queue_redraw()
+	for i in moss_nodes.size():
+		_place_moss(i)
 	queue_redraw()
 
 
@@ -1439,8 +1708,21 @@ func _update_hud(hour: float, delta: float) -> void:
 			sh[0 if c.male else 1] += 1
 			if c.berried:
 				sh[3] += 1
+	var cy := 0
+	var cf := 0
+	for c in corys:
+		if not c.dead:
+			if c.is_fry():
+				cf += 1
+			else:
+				cy += 1
+	var eggs := 0
+	for e in cory_eggs:
+		eggs += e.n
+	var pop_extra := "\nCorydoras : %d adultes et jeunes, %d petits, %d œufs sur la vitre   Vallisneria : %d pieds   Mousse : %d cm" % [cy, cf, eggs, vallis.size(), int(moss_total())]
 	hud_pop.text = "Guppys : %d mâles, %d femelles, %d jeunes, %d alevins   (alevins mangés : %d)\nCrevettes : %d mâles, %d femelles (%d grainées), %d jeunes   (mangées : %d)   Planorbes : %d (%d pontes)\n\nTouche un poisson, une crevette ou un escargot pour voir sa fiche." % [
 		m, fe, young, fry, eaten_fry, sh[0], sh[1], sh[3], sh[2], eaten_shrimp, sn, clutches.size()]
+	hud_pop.text = hud_pop.text.replace("\n\nTouche", pop_extra + "\n\nTouche")
 	msg_t -= delta
 	if msg_t <= 0.0:
 		hud_msg.text = ""
@@ -1515,6 +1797,14 @@ func _draw() -> void:
 		draw_arc(selected.position, 46.0 * selected.scale.x, 0, TAU, 32, Color(1, 1, 1, 0.5), 1.5, true)
 	if sel_critter:
 		draw_arc(sel_critter.position, 40.0 * sel_critter.scale.x, 0, TAU, 24, Color(1, 1, 1, 0.5), 1.5, true)
+	for e in cory_eggs:                  # œufs de Corydoras collés sur la vitre avant
+		var c0 := view.project(Vector3(e.x, e.y, 2.0))
+		var rng := RandomNumberGenerator.new()
+		rng.seed = int(e.x * 13.0 + e.y)
+		var ripe: float = 1.0 - e.t / e.len                 # les œufs foncent avant d'éclore
+		for j in mini(e.n, 40):
+			var o := Vector2(rng.randf_range(-14, 14), rng.randf_range(-10, 10))
+			draw_circle(c0 + o, 2.2, Color(0.96, 0.92, 0.78).lerp(Color(0.45, 0.32, 0.2), ripe * 0.8))
 	for cl in clutches:                  # pontes : petites masses gélatineuses
 		var p := view.project(cl[0])
 		draw_circle(p, 3.0 * view.scale(cl[0].z), Color(0.95, 0.85, 0.7, 0.55))
@@ -1570,12 +1860,18 @@ func save_now() -> void:
 	var pl := []
 	for p in plants:
 		pl.append(SaveGame.dump(p))
+	var co := []
+	for c in corys:
+		co.append(SaveGame.dump(c))
+	var va := []
+	for v in vallis:
+		va.append(SaveGame.dump(v))
 	SaveGame.write({
 		"version": SaveGame.VERSION, "unix": Time.get_unix_time_from_system(),
 		"tank": SaveGame.dump(self, ["acc", "save_t", "offline", "away", "tab", "speed_i", "flakes", "bubbles", "bubble_t",
 			"night", "msg_t", "use_save", "prune_mode", "show_genes", "plant_x", "free_min", "free_max", "box_min", "box_max", "rock_x", "bubble_src"]),
 		"water": SaveGame.dump(water), "algae": SaveGame.dump(algae),
-		"fish": fish_data, "critters": crit, "plants": pl})
+		"fish": fish_data, "critters": crit, "plants": pl, "corys": co, "vallis": va})
 
 
 func _genome(d: Dictionary) -> Genome:
@@ -1604,6 +1900,24 @@ func _load(data: Dictionary) -> void:
 		add_child(f)
 		f.setup_look(shadow_tex)
 		fishes.append(f)
+	for d in data.get("corys", []):
+		var c := Cory.new()
+		c.view = view
+		c.tank = self
+		SaveGame.restore(c, d)
+		add_child(c)
+		c.setup(cory_tex, shadow_tex)
+		corys.append(c)
+	for d in data.get("vallis", []):
+		var v := Vallis.new()
+		v.view = view
+		v.tank = self
+		SaveGame.restore(v, d)
+		add_child(v)
+		v.z_index = view.order(v.depth)
+		vallis.append(v)
+	for m in mosses:
+		_moss_node(m)
 	for d in data.critters:
 		var c := Critter.new()
 		c.view = view
@@ -1647,6 +1961,7 @@ func _catch_up(data: Dictionary) -> void:
 		for k in away.deaths:
 			parts.append("%d (%s)" % [away.deaths[k], k])
 		t += "- morts : " + ", ".join(parts) + "\n"
+	t += "- Corydoras : %d, œufs sur la vitre : %d paquets\n" % [cory_count(), cory_eggs.size()]
 	t += "- crevettes : %d → %d, planorbes : %d → %d\n" % [before_s, _count(Critter.Kind.SHRIMP), before_n, _count(Critter.Kind.SNAIL)]
 	if not owned.distributeur:
 		t += "- personne ne les a nourris (le distributeur automatique est à la boutique)\n"
