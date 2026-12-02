@@ -85,6 +85,17 @@ var feed_btn: Button
 var fert_btn: Button
 var strip_btn: Button
 var drop_btns: Array[Button] = []
+# --- étape 7 bis : interface ---
+var ui: Control
+var badges: Dictionary = {}              # stock -> pastille
+var tab_btns: Dictionary = {}
+var info_panel: PanelContainer
+var test_panel: PanelContainer
+var hud_hint: Label
+var previews: Array[ShaderMaterial] = []
+var cards: Array = []                    # [bouton, prix, id du matériel ou ""]
+var preview_t := 0.0
+var bottom_bar: HBoxContainer
 
 var light: CanvasModulate
 var hud_time: Label
@@ -304,73 +315,115 @@ func _shadow_texture() -> Texture2D:
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
+	ui = Control.new()
+	ui.size = view.size
+	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.theme = UiTheme.make()
+	layer.add_child(ui)
 	var H := view.size.y
 	# en haut : heure, vitesse, argent, menu
 	var bar := HBoxContainer.new()
-	bar.position = Vector2(12, 10)
+	bar.position = Vector2(12, 8)
 	bar.add_theme_constant_override("separation", 8)
-	layer.add_child(bar)
+	ui.add_child(bar)
+	var tp := PanelContainer.new()
+	bar.add_child(tp)
 	hud_time = Label.new()
-	hud_time.custom_minimum_size = Vector2(150, 0)
-	bar.add_child(hud_time)
-	speed_btn = _btn(bar, "", _next_speed)
+	hud_time.custom_minimum_size = Vector2(130, 0)
+	hud_time.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	tp.add_child(hud_time)
+	speed_btn = _ibtn(bar, "vitesse", "", _next_speed, 116, true)
+	var mp := PanelContainer.new()
+	bar.add_child(mp)
+	var mh := HBoxContainer.new()
+	mp.add_child(mh)
+	var coin := TextureRect.new()
+	coin.texture = _icon("piece")
+	coin.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	mh.add_child(coin)
 	money_lbl = Label.new()
-	money_lbl.custom_minimum_size = Vector2(140, 0)
-	money_lbl.add_theme_font_size_override("font_size", 22)
-	bar.add_child(money_lbl)
-	_btn(bar, "Menu", _toggle_menu)
+	money_lbl.custom_minimum_size = Vector2(110, 0)
+	money_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	money_lbl.add_theme_font_size_override("font_size", 24)
+	mh.add_child(money_lbl)
+	_ibtn(bar, "menu", "Menu", _toggle_menu, 130, true)
 	menu_row = HBoxContainer.new()
-	menu_row.position = Vector2(620, 10)   # à droite du bouton Menu, sans cacher les compteurs
+	menu_row.position = Vector2(640, 18)
 	menu_row.add_theme_constant_override("separation", 8)
 	menu_row.visible = false
-	layer.add_child(menu_row)
+	ui.add_child(menu_row)
 	new_btn = _btn(menu_row, "Nouveau bac", _new_game)
 	_btn(menu_row, "Banc d'essai", _bench)
 
-	# en bas : onglets, et au-dessus la rangée de boutons de l'onglet choisi
-	var tabs := HBoxContainer.new()
-	tabs.position = Vector2(12, H - 56)
-	tabs.add_theme_constant_override("separation", 8)
-	layer.add_child(tabs)
-	for t in ["Soins", "Plantes", "Boutique", "Tests"]:
-		_btn(tabs, t, _set_tab.bind(t)).custom_minimum_size = Vector2(130, 48)
-	var soins := _row(layer, "Soins")
-	feed_btn = _btn(soins, "", feed)
-	_btn(soins, "Changer 25 % d'eau", _change_water)
-	_btn(soins, "Nettoyer la vitre", _clean_glass)
-	_btn(soins, "Retirer les filamenteuses", _remove_hair)
-	var pl := _row(layer, "Plantes")
-	prune_btn = _btn(pl, "", _toggle_prune)
-	fert_btn = _btn(pl, "", _fertilize)
-	co2_btn = _btn(pl, "", _toggle_co2)
-	lamp_btn = _btn(pl, "", _next_lamp)
-	_btn(pl, "Jeter les boutures", func(): cuttings.clear())
-	var te := _row(layer, "Tests")
-	strip_btn = _btn(te, "", _test_strip)
+	# en bas, une seule barre : les 4 onglets, puis les actions de l'onglet choisi
+	var bottom := HBoxContainer.new()
+	bottom.position = Vector2(12, H - 112)
+	bottom_bar = bottom
+	bottom.add_theme_constant_override("separation", 8)
+	ui.add_child(bottom)
+	for t in [["Soins", "soins"], ["Plantes", "plantes"], ["Boutique", "boutique"], ["Tests", "tests"]]:
+		var tb := _ibtn(bottom, t[1], t[0], _set_tab.bind(t[0]), 80)
+		tb.toggle_mode = true
+		tab_btns[t[0]] = tb
+	bottom.add_child(VSeparator.new())
+	var soins := _row(bottom, "Soins")
+	feed_btn = _ibtn(soins, "nourrir", "Nourrir", feed)
+	_badge(feed_btn, "repas")
+	_ibtn(soins, "eau", "Eau 25 %", _change_water)
+	_ibtn(soins, "vitre", "Vitre", _clean_glass)
+	_ibtn(soins, "filament", "Filaments", _remove_hair)
+	var pl := _row(bottom, "Plantes")
+	prune_btn = _ibtn(pl, "taille", "Taille", _toggle_prune)
+	prune_btn.toggle_mode = true
+	fert_btn = _ibtn(pl, "engrais", "Engrais", _fertilize)
+	_badge(fert_btn, "engrais")
+	co2_btn = _ibtn(pl, "co2", "CO2", _toggle_co2)
+	co2_btn.toggle_mode = true
+	lamp_btn = _ibtn(pl, "lumiere", "", _next_lamp)
+	_ibtn(pl, "jeter", "Boutures", func(): cuttings.clear())
+	var te := _row(bottom, "Tests")
+	strip_btn = _ibtn(te, "bandelette", "Bandelette", _test_strip, 92)
+	_badge(strip_btn, "bandelettes")
 	for what in ["NH3", "NO2", "NO3", "pH", "PO4"]:
-		drop_btns.append(_btn(te, "Gouttes " + what, _test_drop.bind(what)))
-	_row(layer, "Boutique")
-	_build_shop(layer)
+		drop_btns.append(_ibtn(te, "pipette", what, _test_drop.bind(what), 72))
+	_badge(drop_btns[0], "gouttes")
+	_row(bottom, "Boutique")
+	_build_shop(ui)
 
-	hud_pop = _label(layer, Vector2(14, 64))
-	hud_msg = _label(layer, Vector2(14, 114))
-	hud_test = _label(layer, Vector2(view.size.x - 470, 70))
-	hud_info = _label(layer, Vector2(14, 250))
+	hud_pop = _label(ui, Vector2(14, 92))
+	hud_msg = _label(ui, Vector2(14, 142))
+	hud_hint = _label(ui, Vector2(14, 192))
+	hud_hint.text = "Touche un poisson, une crevette ou un escargot pour voir sa fiche."
+	test_panel = PanelContainer.new()
+	test_panel.position = Vector2(view.size.x - 500, 100)
+	test_panel.custom_minimum_size = Vector2(486, 0)
+	ui.add_child(test_panel)
+	hud_test = Label.new()
+	hud_test.autowrap_mode = TextServer.AUTOWRAP_WORD
+	test_panel.add_child(hud_test)
 
+	# fiche du poisson ou de la crevette
+	info_panel = PanelContainer.new()
+	info_panel.position = Vector2(14, 172)
+	ui.add_child(info_panel)
+	var iv := VBoxContainer.new()
+	info_panel.add_child(iv)
+	hud_info = Label.new()
+	iv.add_child(hud_info)
 	card_bar = HBoxContainer.new()
-	card_bar.position = Vector2(14, H - 172)
 	card_bar.add_theme_constant_override("separation", 8)
-	layer.add_child(card_bar)
-	genes_btn = _btn(card_bar, "", _toggle_genes)
-	box_btn = _btn(card_bar, "", _toggle_box)
-	sell_btn = _btn(card_bar, "", _sell_selected)
-	_btn(card_bar, "Retirer du bac", _remove_selected)
+	iv.add_child(card_bar)
+	genes_btn = _ibtn(card_bar, "adn", "Gènes", _toggle_genes)
+	genes_btn.toggle_mode = true
+	box_btn = _ibtn(card_bar, "pondoir", "Pondoir", _toggle_box)
+	sell_btn = _ibtn(card_bar, "piece", "", _sell_selected, 96)
+	_ibtn(card_bar, "epuisette", "Retirer", _remove_selected)
 
 	away_panel = PanelContainer.new()
 	away_panel.position = Vector2(view.size.x * 0.5 - 300, 160)
 	away_panel.custom_minimum_size = Vector2(600, 0)
 	away_panel.visible = false
-	layer.add_child(away_panel)
+	ui.add_child(away_panel)
 	var av := VBoxContainer.new()
 	away_panel.add_child(av)
 	away_lbl = Label.new()
@@ -378,6 +431,43 @@ func _build_hud() -> void:
 	av.add_child(away_lbl)
 	_btn(av, "OK", func(): away_panel.visible = false)
 	_set_tab("Soins")
+
+
+func _icon(n: String) -> Texture2D:
+	return load("res://art/ui/%s.png" % n)
+
+
+## Bouton à icône PixelLab (64 px) avec un petit texte dessous.
+func _ibtn(parent: Node, icon: String, text: String, cb: Callable, w := 84, side := false) -> Button:
+	var b := Button.new()
+	b.icon = _icon(icon)
+	b.text = text
+	if side:                                 # barre du haut : icône à gauche, plus bas
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.custom_minimum_size = Vector2(w, 72)
+		b.add_theme_font_size_override("font_size", 18)
+		parent.add_child(b)
+		b.pressed.connect(cb)
+		return b
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	b.custom_minimum_size = Vector2(w, 96)
+	b.add_theme_font_size_override("font_size", 13)
+	b.pressed.connect(cb)
+	parent.add_child(b)
+	return b
+
+
+## Pastille orange du stock restant, en haut à droite du bouton.
+func _badge(b: Button, k: String) -> void:
+	var l := Label.new()
+	l.add_theme_stylebox_override("normal", UiTheme.pill(Color(0.90, 0.47, 0.22)))
+	l.add_theme_font_size_override("font_size", 13)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.position = Vector2(b.custom_minimum_size.x - 30, -8)
+	b.add_child(l)
+	badges[k] = l
 
 
 func _toggle_menu() -> void:
@@ -390,61 +480,143 @@ func _bench() -> void:
 	get_tree().change_scene_to_file("res://scenes/main.tscn")
 
 
-func _row(layer: CanvasLayer, t: String) -> HBoxContainer:
+func _row(parent: Node, t: String) -> HBoxContainer:
 	var r := HBoxContainer.new()
-	r.position = Vector2(12, view.size.y - 112)
 	r.add_theme_constant_override("separation", 8)
-	layer.add_child(r)
+	parent.add_child(r)
 	tab_rows[t] = r
 	return r
 
 
 func _set_tab(t: String) -> void:
-	if t == tab and t == "Boutique":
+	if t == tab and t == "Boutique" and shop_panel and shop_panel.visible:
 		t = "Soins"                      # toucher encore l'onglet referme la boutique
 	tab = t
 	for k in tab_rows:
 		tab_rows[k].visible = k == t
+	for k in tab_btns:
+		tab_btns[k].set_pressed_no_signal(k == t)
 	if shop_panel:
 		shop_panel.visible = t == "Boutique"
 
 
-func _build_shop(layer: CanvasLayer) -> void:
+func _build_shop(parent: Control) -> void:
 	shop_panel = PanelContainer.new()
-	shop_panel.position = Vector2(view.size.x * 0.5 - 330, 110)
-	layer.add_child(shop_panel)
+	shop_panel.position = Vector2(view.size.x * 0.5 - 420, 90)
+	parent.add_child(shop_panel)
 	var v := VBoxContainer.new()
 	shop_panel.add_child(v)
 	var head := HBoxContainer.new()
 	v.add_child(head)
 	var t := Label.new()
 	t.text = "Boutique"
+	t.add_theme_font_size_override("font_size", 22)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(t)
-	_btn(head, "Fermer", _set_tab.bind("Soins")).custom_minimum_size = Vector2(120, 48)
-	var grid := GridContainer.new()
-	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 6)
-	grid.add_theme_constant_override("v_separation", 6)
-	v.add_child(grid)
-	for it in Economy.ITEMS:
-		var b := _btn(grid, "%s\n%s" % [it[1], Economy.euros(it[2])], _buy.bind(it))
-		b.custom_minimum_size = Vector2(160, 64)
-		shop_btns[it[0]] = b
-	var t2 := Label.new()
-	t2.text = "Couples de guppys de souche (un mâle et une femelle adultes)"
-	v.add_child(t2)
-	var g2 := GridContainer.new()
-	g2.columns = 4
-	g2.add_theme_constant_override("h_separation", 6)
-	g2.add_theme_constant_override("v_separation", 6)
-	v.add_child(g2)
+	_btn(head, "Fermer", _set_tab.bind("Soins")).custom_minimum_size = Vector2(120, 44)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(812, 392)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(scroll)
+	var list := VBoxContainer.new()
+	scroll.add_child(list)
+	var g2 := _shop_grid(list, "Couples de guppys de souche : un mâle et une femelle adultes")
 	for st in Economy.STRAINS:
-		var b := _btn(g2, "%s\n%s" % [st[0], Economy.euros(st[1])], _buy_strain.bind(st))
-		b.custom_minimum_size = Vector2(160, 64)
+		_card(g2, st[0], st[1], _strain_preview(st), _buy_strain.bind(st), "")
+	var grid := _shop_grid(list, "Animaux, plantes, consommables et matériel")
+	for it in Economy.ITEMS:
+		var tex: Texture2D
+		match it[0]:
+			"crevettes": tex = shrimp_tex[0]
+			"planorbes": tex = snail_tex[0]
+			"repas": tex = _icon("nourrir")
+			"gouttes": tex = _icon("pipette")
+			"bandelettes": tex = _icon("bandelette")
+			"lampe_forte": tex = _icon("lumiere")
+			_: tex = _icon(it[0])
+		var r := TextureRect.new()
+		r.texture = tex
+		r.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		_card(grid, it[1].replace("\n", " "), it[2], r, _buy.bind(it), it[0] if it[3] == "gear" else "")
 
 
-func _label(layer: CanvasLayer, at: Vector2) -> Label:
+func _shop_grid(list: VBoxContainer, title: String) -> GridContainer:
+	var l := Label.new()
+	l.text = title
+	list.add_child(l)
+	var g := GridContainer.new()
+	g.columns = 5
+	g.add_theme_constant_override("h_separation", 8)
+	g.add_theme_constant_override("v_separation", 8)
+	list.add_child(g)
+	return g
+
+
+## Carte de la boutique : aperçu, nom, prix en pastille.
+func _card(parent: Node, title: String, price: float, preview: Control, cb: Callable, gear: String) -> void:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(154, 176)
+	b.pressed.connect(cb)
+	parent.add_child(b)
+	var v := VBoxContainer.new()
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(v)
+	preview.custom_minimum_size = Vector2(142, 92)
+	preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(preview)
+	var n := Label.new()
+	n.text = title
+	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	n.autowrap_mode = TextServer.AUTOWRAP_WORD
+	n.custom_minimum_size = Vector2(142, 0)
+	n.add_theme_font_size_override("font_size", 13)
+	n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(n)
+	var c := CenterContainer.new()
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_END
+	v.add_child(c)
+	var pr := Label.new()
+	pr.text = Economy.euros(price)
+	pr.add_theme_stylebox_override("normal", UiTheme.pill(Color(0.92, 0.68, 0.26)))
+	pr.add_theme_color_override("font_color", Color(0.16, 0.10, 0.04))
+	pr.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
+	pr.add_theme_font_size_override("font_size", 13)
+	pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.add_child(pr)
+	cards.append([b, price, gear])
+
+
+## Aperçu d'un couple : le mâle et la femelle dessinés avec le shader de couleurs de leurs gènes.
+func _strain_preview(st: Array) -> Control:
+	var box := Control.new()
+	var m: Array = st[2]
+	var fe: Array = st[3]
+	var genomes := [Genome.founder(true, m[0], m[1], [], m[2]), Genome.founder(false, fe[0], [], [], fe[1])]
+	for i in 2:
+		var f := Guppy.new()
+		f.tank = self
+		f.view = view
+		f.init_genome(genomes[i], 150.0)
+		f.setup_look(shadow_tex)
+		var r := TextureRect.new()
+		r.texture = f.frames[f.frame_by_sector[0]]
+		r.material = f.mat
+		r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		r.size = Vector2(92, 92)
+		r.position = Vector2(-4, -14) if i == 0 else Vector2(54, 10)
+		box.add_child(r)
+		f.mat.set_shader_parameter("amplitude", 1.6)
+		f.mat.set_shader_parameter("recolor", 1.0 if i == 0 else 0.0)
+		previews.append(f.mat)
+		f.free()
+	return box
+
+
+func _label(layer: Node, at: Vector2) -> Label:
 	var l := Label.new()
 	l.position = at
 	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
@@ -1099,16 +1271,22 @@ func _update_bubbles(delta: float) -> void:
 func _update_hud(hour: float, delta: float) -> void:
 	var day := int(clock / 86400.0)
 	hud_time.text = "Jour %d  %02d:%02d" % [day, int(hour), int(fmod(hour, 1.0) * 60.0)]
-	speed_btn.text = "Vitesse " + str(SPEEDS[speed_i][0])
+	speed_btn.text = str(SPEEDS[speed_i][0])
 	money_lbl.text = Economy.euros(money)
-	feed_btn.text = "Nourrir (%d)" % stock.repas
-	fert_btn.text = "Engrais (%d)" % stock.engrais
-	strip_btn.text = "Bandelette (%d)" % stock.bandelettes
+	bottom_bar.position.y = view.size.y - bottom_bar.size.y - 6    # collée au bas de l'écran, quelle que soit sa hauteur
+	for k in badges:
+		badges[k].text = str(stock[k]) if stock[k] < 1000 else "∞"
+	feed_btn.disabled = stock.repas <= 0
+	fert_btn.disabled = stock.engrais <= 0
+	strip_btn.disabled = stock.bandelettes <= 0
 	for b in drop_btns:
 		b.disabled = stock.gouttes <= 0
-	for k in shop_btns:
-		if owned.has(k):
-			shop_btns[k].disabled = owned[k]
+	if shop_panel.visible:
+		for c in cards:
+			c[0].disabled = (c[2] != "" and owned[c[2]]) or money < c[1]
+		preview_t += delta
+		for pm in previews:
+			pm.set_shader_parameter("phase", -preview_t * 7.0)
 	var m := 0
 	var fe := 0
 	var young := 0
@@ -1142,7 +1320,9 @@ func _update_hud(hour: float, delta: float) -> void:
 	msg_t -= delta
 	if msg_t <= 0.0:
 		hud_msg.text = ""
-	card_bar.visible = selected != null or sel_critter != null
+	info_panel.visible = selected != null or sel_critter != null
+	hud_hint.visible = not info_panel.visible and not shop_panel.visible
+	hud_pop.visible = not shop_panel.visible
 	genes_btn.visible = selected != null
 	var price := 0.0
 	if selected:
@@ -1151,24 +1331,23 @@ func _update_hud(hour: float, delta: float) -> void:
 		price = Economy.critter_price(sel_critter)
 	sell_btn.visible = price > 0.0
 	sell_btn.text = "Vendre " + Economy.euros(price)
+	genes_btn.set_pressed_no_signal(show_genes)
 	if selected:
 		var t := selected.describe()
 		if show_genes:
 			t += "\nGènes : " + selected.genome.genotype_text()
 		hud_info.text = t
-		genes_btn.text = "Cacher les gènes" if show_genes else "Voir les gènes"
-		box_btn.text = "Sortir du pondoir" if selected.in_box else "Mettre au pondoir"
+		box_btn.text = "Sortir" if selected.in_box else "Pondoir"
 		box_btn.visible = owned.pondoir and (selected.in_box or (not selected.male and selected.mature))
 	elif sel_critter:
 		box_btn.visible = false
 		hud_info.text = sel_critter.describe()
-	else:
-		hud_info.text = "Touche un poisson, une crevette ou un escargot pour voir sa fiche."
-	prune_btn.text = "Taille : oui" if prune_mode else "Taille : non"
-	co2_btn.text = ("CO2 : oui" if water.co2_on else "CO2 : non") if owned.co2 else "CO2 (à acheter)"
-	lamp_btn.text = "Lumière : " + str(LAMPS[lamp_i][0])
-	hud_test.visible = tab == "Tests"
-	if hud_test.visible:
+	prune_btn.set_pressed_no_signal(prune_mode)
+	co2_btn.set_pressed_no_signal(water.co2_on)
+	co2_btn.text = "CO2" if owned.co2 else "CO2 (boutique)"
+	lamp_btn.text = "Lampe " + str(LAMPS[lamp_i][0])
+	test_panel.visible = tab == "Tests"
+	if test_panel.visible:
 		var stems := 0
 		var rate := 0.0
 		for pl in plants:

@@ -11,4 +11,5 @@ Défauts connus, mis à jour au fil de l'eau.
 - Étape 6 : vitesses des algues et du broutage = choix de jeu à régler en jouant.
 - Étape 6 bis : les images de marche des crevettes varient un peu de teinte d'une image à l'autre (génération PixelLab) ; l'escargot n'est pas animé.
 - Étape 7 : pendant le temps hors ligne, pas de nouvel accouplement (les femelles fécondées continuent leur gestation) ; les poissons restent à leur place.
-- Étape 7 : la boutique cache le milieu du bac quand elle est ouverte ; les textes des boutons ne sont pas encore traduits en icônes.
+- Étape 7 : la boutique cache le milieu du bac quand elle est ouverte (corrigé en 7 bis : icônes, cartes avec aperçu).
+- Étape 7 bis : les femelles de la boutique gardent leur gris sauvage (pas de couleur de fond blond/doré/albinos sur l'aperçu femelle) ; police par défaut de Godot.
