@@ -8,7 +8,7 @@ const START_OWNED := {"lampe_forte": false, "co2": false, "distributeur": false,
 
 const CATEGORIES := ["Poissons", "Crevettes et escargots", "Plantes", "Accessoires", "Consommables"]
 
-const GUPPY_DESC := "Guppy (Poecilia reticulata), vivipare. La femelle garde le sperme plusieurs mois et donne 10 à 40 petits environ toutes les 4 semaines. Eau 22 à 28 °C, plutôt dure, pH 7 à 8. Les adultes mangent les alevins : plantes denses ou pondoir."
+const GUPPY_DESC := "Guppy (Poecilia reticulata), vivipare. La femelle garde le sperme plusieurs mois et donne 10 à 40 petits environ toutes les 4 semaines. Eau 22 à 28 °C, plutôt dure, pH 7 à 8. Les adultes chassent les alevins : plantes denses ou pondoir. Au moins 2 femelles par mâle, sinon elles sont harcelées."
 
 ## Boutique : [id, nom, prix, sorte, quantité, catégorie, conseil d'élevage]
 const ITEMS := [

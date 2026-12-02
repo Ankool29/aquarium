@@ -64,3 +64,10 @@ But : que les comportements naissent des rencontres entre poissons, et non d'un 
 ## Hors étape
 - Chasse des bébés crevettes et des alevins de Corydoras : le tirage reste tel quel.
 - Territoire, mémoire des lieux, apprentissage : rien de tout cela.
+
+## Résultats (tools/test_behavior.gd)
+- Bancs : 1 à 4 groupes qui se forment, se séparent et se rejoignent en une minute ; voisin le plus proche 65 à 100 px.
+- Chasse (60 tentatives) : sans plantes 100 % des alevins pris, plantes de départ 63 %, beaucoup de plantes 15 % ; le tirage hors écran donne 100 / 65 / 15 %. La cachette d'une touffe grandit avec ses tiges (25 px + 3 par tige, 60 px au plus).
+- Harcèlement : 1 mâle pour 2 femelles, stress 0 ; 3 mâles pour 1 femelle, stress 1 après 3 jours, santé plafonnée à 80 %, et 7,5 miettes par femelle sur 6 repas au lieu de 9,8.
+- Mangeoire, repas rares : grandes femelles 4 à 7 miettes, mâles 1 à 2, jeunes moins de 1.
+- Écarts au cahier : la gêne immédiate (parades) dure ~20 s et règle la fuite et le repas ; le stress durable suit le rapport mâles / femelles (sinon il dépendrait de la vitesse du jeu). Pour suivre la proie, un poisson pressé plonge franchement et ne freine plus à l'arrivée.

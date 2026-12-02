@@ -11,8 +11,8 @@ const LAMPS := [["faible", 60.0], ["moyen", 120.0], ["fort", 220.0]]   # PAR à 
 const FLAKE_SINK := 9.0                  # px / s
 const FLAKE_ROT := 60.0                  # s sur le sable avant de pourrir
 const MAX_FISH := 80
-const CANNIBAL := 0.0012                 # par adulte libre et par heure (choix de jeu)
-const PLANT_COVER := 0.4                 # part des attaques évitées grâce aux plantes (choix de jeu)
+const CANNIBAL := 0.0009                 # tentatives par adulte libre et par heure, × (1 + faim) (choix de jeu)
+const SEE := 160.0                       # distance à laquelle un poisson suit ses voisins (choix de jeu)
 const MAX_SHRIMP := 120
 const MAX_SNAIL := 80
 const SHRIMP_PREY := 0.0008              # bébé crevette mangé, par guppy adulte et par heure (choix de jeu)
@@ -46,6 +46,11 @@ var box_max := Vector3.ZERO
 var free_min := Vector3(70, 40, 30)
 var free_max := Vector3(1210, 560, 370)
 var eaten_fry := 0
+var hunts := 0                           # chasses jouées à l'écran, et réussies
+var hunts_won := 0
+var tap_k := 1.0                         # force de la frayeur au toucher (accoutumance)
+var tap_last := -1e9
+var harass_ratio := [0.0, 0.0]          # pression des mâles : [bac, pondoir]
 var show_genes := false
 var msg_t := 0.0
 
@@ -1127,6 +1132,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				best = d
 				sel_critter = c
 				selected = null
+		if selected == null and sel_critter == null and not prune_mode and event.position.y < view.back_y():
+			tap_glass(event.position)
 
 
 ## Taille d'une tige, ou replantation d'une bouture sur le sable. Renvoie vrai si le toucher est pris.
@@ -1182,22 +1189,36 @@ func _in_box(p: Vector3) -> bool:
 	return p.x >= box_min.x - 2 and p.x <= box_max.x + 2 and p.z <= box_max.z + 2 and p.y >= box_min.y - 2
 
 
-func nearest_flake(p: Vector3, boxed: bool):
+## Miette la plus proche. Un guppy (`me`) laisse une miette à un plus gros, sauf s'il en est
+## nettement plus près (compétition selon la taille : Bassar et al.). Choix de jeu : 20 %.
+func nearest_flake(p: Vector3, boxed: bool, me: Guppy = null):
 	var best = null
 	var bd := 900.0                      # la nourriture qui tombe se voit de loin
 	for f in flakes:
 		if _in_box(f[0]) != boxed or f.size() > 2:
 			continue
 		var d: float = p.distance_to(f[0])
-		if d < bd:
+		if d < bd and not (me and _bigger_closer(me, f[0], d)):
 			bd = d
 			best = f[0]
 	return best
 
 
+func _bigger_closer(me: Guppy, at: Vector3, d: float) -> bool:
+	for g in fishes:
+		if g != me and not g.dead and g.in_box == me.in_box and g.hunger > 0.25 and g.length > me.length * 1.1:
+			if g.pos.distance_to(at) < d / 0.8:
+				return true
+	return false
+
+
+## Deux poissons à portée de la même miette : le plus gros la prend.
 func try_eat(g: Guppy) -> bool:
 	for i in flakes.size():
 		if flakes[i].size() < 3 and g.pos.distance_to(flakes[i][0]) < 24.0:
+			for o in fishes:
+				if o != g and not o.dead and o.hunger > 0.25 and o.length > g.length and o.pos.distance_to(flakes[i][0]) < 24.0:
+					return false
 			flakes.remove_at(i)
 			water.eat(Guppy.FLAKE_MG)
 			return true
@@ -1216,14 +1237,153 @@ func nearest_female(m: Guppy) -> Guppy:
 	return best
 
 
-func school_center(me: Guppy) -> Vector3:
+## Les 6 congénères les plus proches à moins de SEE (Couzin ; Herbert-Read). Un Endler compte comme un guppy.
+func neighbours(me: Guppy) -> Array:
+	var near: Array = []
+	for g in fishes:
+		if g != me and not g.dead and g.in_box == me.in_box and not g.is_fry():
+			var d := me.pos.distance_to(g.pos)
+			if d < SEE:
+				near.append([d, g])
+	near.sort_custom(func(a, b): return a[0] < b[0])
+	var out: Array = []
+	for i in mini(near.size(), 6):
+		out.append(near[i][1])
+	return out
+
+
+func nearest_mate(me: Guppy) -> Guppy:
+	var best: Guppy = null
+	var bd := 1e9
+	for g in fishes:
+		if g != me and not g.dead and g.in_box == me.in_box and not g.is_fry():
+			var d := me.pos.distance_to(g.pos)
+			if d < bd:
+				bd = d
+				best = g
+	return best
+
+
+func nearest_male(f: Guppy) -> Guppy:
+	var best: Guppy = null
+	var bd := 1e9
+	for g in fishes:
+		if g.male and g.mature and not g.dead and g.in_box == f.in_box:
+			var d := f.pos.distance_to(g.pos)
+			if d < bd:
+				bd = d
+				best = g
+	return best
+
+
+func male_near(f: Guppy, r: float) -> bool:
+	var m := nearest_male(f)
+	return m != null and f.pos.distance_to(m.pos) < r
+
+
+## Centre des voisins proches d'un poisson d'une autre espèce (Corydoras), ou position du plus proche s'il est isolé.
+func flock_center(me: Fish, group: Array) -> Vector3:
 	var c := Vector3.ZERO
 	var n := 0
-	for g in fishes:
-		if g != me and not g.dead and not g.in_box and not g.is_fry():
-			c += g.pos
+	var best := me.pos
+	var bd := 1e9
+	for o in group:
+		if o == me or o.dead:
+			continue
+		var d: float = me.pos.distance_to(o.pos)
+		if d < SEE:
+			c += o.pos
 			n += 1
-	return c / n if n > 0 else me.pos
+		if d < bd:
+			bd = d
+			best = o.pos
+	return c / n if n > 0 else best
+
+
+## Pression des mâles sur les femelles : nulle à égalité, forte à 3 mâles pour 1 femelle (choix de jeu).
+func harass_pressure(boxed: bool) -> float:
+	return harass_ratio[1 if boxed else 0]
+
+
+func _update_harass() -> void:
+	for b in 2:
+		var m := 0
+		var f := 0
+		for g in fishes:
+			if g.mature and not g.dead and g.in_box == (b == 1):
+				if g.male:
+					m += 1
+				else:
+					f += 1
+		harass_ratio[b] = clampf((float(m) / maxf(f, 1.0) - 1.0) / 2.0, 0.0, 1.0)
+
+
+## Cachette la plus proche pour un alevin : [point, rayon]. Plantes en tiges, Vallisneria, mousse.
+func refuge(p: Vector3) -> Array:
+	var best := [Vector3(p.x, 8.0, p.z), 0.0]
+	var bd := 1e9
+	for pl in plants:
+		if pl.live_stems() > 0:
+			var q := Vector3(pl.base_x, clampf(p.y, 10.0, 140.0), pl.depth)
+			if p.distance_to(q) < bd:
+				bd = p.distance_to(q)
+				best = [q, minf(25.0 + 3.0 * pl.live_stems(), 60.0)]   # touffe dense : cachette plus large
+	for v in vallis:
+		var q := Vector3(v.base_x, clampf(p.y, 10.0, 200.0), v.depth)
+		if p.distance_to(q) < bd:
+			bd = p.distance_to(q)
+			best = [q, 22.0]
+	for m in mosses:
+		var q := Vector3(m.x, m.y + 8.0, m.d)
+		if p.distance_to(q) < bd:
+			bd = p.distance_to(q)
+			best = [q, maxf(m.cm * 4.0, 15.0)]
+	return best
+
+
+## Coin où traîne un alevin : une touffe, un pied de Vallisneria ou un coussin de mousse (haut de la cachette en y).
+func fry_spot() -> Vector3:
+	var spots: Array[Vector3] = []
+	for pl in plants:
+		if pl.live_stems() > 0:
+			spots.append(Vector3(pl.base_x, 140.0, pl.depth))
+	for v in vallis:
+		spots.append(Vector3(v.base_x, 200.0, v.depth))
+	for m in mosses:
+		spots.append(Vector3(m.x, m.y + 20.0, m.d))
+	return spots.pick_random() if not spots.is_empty() else Vector3.ZERO
+
+
+func hidden(f: Guppy) -> bool:
+	var r := refuge(f.pos)
+	return r[1] > 0.0 and f.pos.distance_to(r[0]) < r[1]
+
+
+func fry_caught(_hunter: Guppy, f: Guppy) -> void:
+	hunts_won += 1
+	eaten_fry += 1
+	fishes.erase(f)
+	if f == selected:
+		selected = null
+	f.queue_free()
+
+
+## Toucher l'eau : fuite éclair des animaux proches ; l'effet s'use si on recommence (accoutumance,
+## retour complet après 5 min : docs/RECHERCHE_COMPORTEMENT.md).
+func tap_glass(at: Vector2) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	tap_k = tap_k * 0.5 if now - tap_last < 300.0 else 1.0
+	tap_last = now
+	var from := view.unproject(at, 60.0)
+	var all: Array = []
+	all.append_array(fishes)
+	all.append_array(corys)
+	for a in all:
+		if not a.dead and a.position.distance_to(at) < 250.0:
+			a.startle(Vector3(from.x, from.y, a.pos.z - 80.0), tap_k)
+	for c in critters:
+		if c.position.distance_to(at) < 250.0:
+			c.startle(Vector3(from.x, 0.0, c.pos.z - 80.0), tap_k)
 
 
 ## La femelle accepte-t-elle ? Elle préfère un mâle orange à grande queue, un mâle nouveau,
@@ -1234,9 +1394,11 @@ func try_mate(m: Guppy, f: Guppy, display: bool) -> void:
 	var day := clock / 86400.0
 	var amount := 1.0 - 0.15 * m.genome.inbreeding()      # moins de sperme chez le consanguin
 	if not display:
+		f.harass = minf(f.harass + 0.3, 1.0)     # la tentative en douce gêne plus (Yang et al.)
 		if randf() < 0.3:
 			f.receive(m, amount * 0.3, day)
 		return
+	f.harass = minf(f.harass + 0.15, 1.0)
 	var p := 0.35 * m.genome.attractiveness()
 	if f.sperm.is_empty():
 		p *= 2.5
@@ -1335,14 +1497,6 @@ func cory_count() -> int:
 	return n
 
 
-func cory_center(me: Cory) -> Vector3:
-	var c := Vector3.ZERO
-	var n := 0
-	for o in corys:
-		if o != me and not o.dead:
-			c += o.pos
-			n += 1
-	return c / n if n > 0 else me.pos
 
 
 ## Ponte possible : grand changement d'eau depuis moins de 2 jours, un mâle adulte, un groupe.
@@ -1403,17 +1557,28 @@ func _hourly() -> void:
 		_offline_mating()
 	if hr == 9 and water.kh < 3.0 and (not vallis.is_empty() or not critters.is_empty()):
 		message("Eau qui s'adoucit (KH %.1f) : la Vallisneria ralentit et le pH devient instable. Un changement d'eau le remonte." % water.kh)
-	var hunters := 0
+	var hunters: Array[Guppy] = []
+	var hun := 0.0
 	for g in fishes:
 		if not g.dead and not g.in_box and g.length >= 2.5:
-			hunters += 1
-	var p := hunters * CANNIBAL * (1.0 - clampf(PLANT_COVER + moss_total() / 40.0, 0.0, 0.85))
+			hunters.append(g)
+			hun += g.hunger
+	# tentatives : plus nombreuses chez des adultes affamés (Barki et al.)
+	var p := hunters.size() * CANNIBAL * (1.0 + (hun / hunters.size() if hunters.size() > 0 else 0.0))
+	var live_hunt: bool = not offline and SPEEDS[speed_i][1] <= 60.0
+	var c_fry := cover()
 	var keep: Array[Guppy] = []
 	for g in fishes:
 		var gone := false
-		if not g.dead and not g.in_box and g.is_fry() and randf() < p:
-			eaten_fry += 1
-			gone = true
+		if not g.dead and not g.in_box and g.is_fry() and g.chaser == null and randf() < p:
+			if live_hunt:
+				var h := _hunter_for(g, hunters)
+				if h:
+					hunts += 1
+					h.hunt(g)                 # chasse jouée : l'alevin peut se cacher
+			elif randf() > c_fry:
+				eaten_fry += 1
+				gone = true
 		if g.dead and g.pos.y <= 7.0 and randf() < 1.0 / 24.0:
 			gone = true                       # le corps finit par disparaître
 		if gone:
@@ -1427,7 +1592,7 @@ func _hourly() -> void:
 	var stems := 0
 	for pl in plants:
 		stems += pl.live_stems()
-	var ps := hunters * SHRIMP_PREY * (1.0 - cover())
+	var ps := hunters.size() * SHRIMP_PREY * (1.0 - cover())
 	var kc: Array[Critter] = []
 	for c in critters:
 		var gone := false
@@ -1465,7 +1630,7 @@ func _hourly() -> void:
 	var kco: Array[Cory] = []
 	for c in corys:
 		var gone := false
-		if not c.dead and c.is_fry() and randf() < p * 0.5:
+		if not c.dead and c.is_fry() and randf() < p * 0.5 * (1.0 - c_fry):
 			gone = true                           # les petits Corydoras restent au fond, moins exposés
 			eaten_fry += 1
 		if c.dead and c.pos.y <= 7.0 and randf() < 1.0 / 24.0:
@@ -1491,6 +1656,18 @@ func _hourly() -> void:
 
 
 # --- Temps ---------------------------------------------------------------------
+
+func _hunter_for(f: Guppy, hunters: Array[Guppy]) -> Guppy:
+	var best: Guppy = null
+	var bd := 1e9
+	for h in hunters:
+		if h.prey == null and not h.dead and h.court_t <= 0.0:
+			var d := h.pos.distance_to(f.pos)
+			if d < bd:
+				bd = d
+				best = h
+	return best
+
 
 ## Jeu fermé, les poissons ne nagent pas : on tire au sort des rencontres mâle-femelle,
 ## puis le choix de la femelle (`try_mate`) décide comme en jeu.
@@ -1556,6 +1733,7 @@ func _sim_step() -> void:
 		if not c.dead:
 			mass += c.mass
 	water.biomass = mass
+	_update_harass()
 	var hour_now := fmod(clock / 3600.0, 24.0)
 	water.lights = hour_now >= LIGHT_ON and hour_now < LIGHT_OFF
 	for pl in plants:

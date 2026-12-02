@@ -33,6 +33,7 @@ Godot 4.7, GDScript, écran en paysage, cible mobile (Galaxy S25 Ultra), rendu 2
 - `scripts/economy.gd` (`Economy`) : argent de départ, stocks, catégories, articles et souches de la boutique avec leurs conseils d'élevage, prix de vente des guppys (queue, rareté des motifs, santé, consanguinité), lectures des bandelettes et des gouttes.
 - `scripts/ui_theme.gd` (`UiTheme`) : thème de l'interface (boutons et panneaux arrondis translucides, pastilles). Icônes PixelLab 64 px dans `art/ui/` ; boutons à icône `_ibtn`, pastilles de stock `_badge`, boutique par catégories (`_shop_show`), cartes `_card` et fiche de droite `_shop_select` (aperçu des couples de guppys avec le shader de leurs gènes, conseil, Acheter) dans `tank.gd`.
 - `scripts/save_game.gd` (`SaveGame`) : copie des variables simples d'un objet, écriture dans `user://bac.save`. Le bac (`tank.gd`) sauvegarde chaque minute et à la sortie, recharge au lancement et rattrape le temps passé jeu fermé (x1, 3 jours au plus, `_catch_up`) avec un résumé.
+- `tools/test_behavior.gd` : étape 9, bancs par voisins (`neighbours`), chasse des alevins (`hunt`, `refuge`, `hidden`), harcèlement (`harass`, `stress`), ordre à la mangeoire, en x1 sans écran. Toucher l'eau : `tap_glass` (fuite `startle`, accoutumance).
 - `tools/test_save.gd` : sauvegarde, rechargement, 2 jours d'absence (`-- save`). Les outils `--script` partent d'un bac neuf sans sauvegarde ni boutique, sauf avec `-- save` ; option `-- nosave` pour un rendu.
 - `tools/test_species.gd` : Corydoras, Vallisneria, mousse, Endler et hybrides en accéléré (`-- jours`).
 - `tools/test_inverts.gd` : crevettes, planorbes et algues en accéléré (`-- jours lampe co2 repas_par_jour`).
@@ -50,6 +51,7 @@ Godot 4.7, GDScript, écran en paysage, cible mobile (Galaxy S25 Ultra), rendu 2
 - `docs/RECHERCHE_INVERTEBRES_ALGUES.md` : crevette Neocaridina, planorbe, algues, sourcés.
 - `docs/RECHERCHE_ESPECES_1.md` : Endler, Corydoras bronze, Vallisneria, mousse de Java, sourcés.
 - `docs/RECHERCHE_COULEURS.md` : génétique des couleurs des crevettes, gènes des souches domestiques de guppy, sourcés.
+- `docs/RECHERCHE_COMPORTEMENT.md` : bancs, cannibalisme et refuges, fuite et accoutumance, harcèlement, compétition selon la taille, sourcés.
 - `docs/RECHERCHE_GUPPY.md` : eau, corps, reproduction, comportement et génétique du guppy, sourcés.
 - `docs/ETAPEx.md` : cahiers d'étape. Lis seulement le cahier de l'étape en cours.
 

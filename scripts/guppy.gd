@@ -44,6 +44,16 @@ var last_mate := -99.0           # jour de jeu du dernier accouplement
 var in_box := false
 var look_male := false
 var seed_val := 0.0
+# étape 9 : banc par voisins, chasse des alevins, harcèlement (docs/ETAPE9.md)
+var schooling := false
+var roam := Vector3.ZERO         # but lointain du banc
+var prey: Guppy                  # alevin poursuivi
+var hunt_t := 0.0
+var chaser: Guppy                # adulte qui poursuit cet alevin
+var fleeing := false
+var harass := 0.0                # gêne immédiate (parades, tentatives), s'efface en ~20 s
+var stress := 0.0                # stress durable des femelles (mâles en surnombre)
+var stress_days := 0.0
 
 
 func init_genome(g: Genome, age_days: float) -> void:
@@ -119,6 +129,10 @@ func live(hours: float, w: WaterSim) -> void:
 	var tf := pow(2.0, (w.temp - 25.0) / 10.0)   # le chaud accélère la vie (Aquarium Co-Op)
 	_grow(days * tf)
 	hunger = minf(hunger + hours / 24.0, 1.0)
+	if not male and mature:
+		# harcèlement : surtout quand les mâles sont en surnombre (Darden & Croft ; Jerry et al.)
+		stress = lerpf(tank.harass_pressure(in_box), stress, exp(-hours * 0.693 / 6.0))
+		stress_days = stress_days + days if stress > 0.7 else maxf(stress_days - days, 0.0)
 	_health(hours, w)
 	if dead:
 		return
@@ -148,6 +162,10 @@ func _health(hours: float, w: WaterSim) -> void:
 			worst = pair[0]
 			cause = pair[1]
 	health = minf(health + hours * (maxf(1.0 - harm * 200.0, 0.0) / 48.0 - harm), 1.0)
+	if stress_days > 2.0:
+		health = minf(health, 0.8)       # choix de jeu : effet faible
+		if cause == "":
+			cause = "harcelée par les mâles"
 	if health <= 0.0:
 		_die(w, cause)
 	vigor = clampf(health * 1.4, 0.25, 1.0)
@@ -185,6 +203,8 @@ func brood_size() -> int:
 	if sperm.size() >= 2:
 		n *= 1.3
 	n *= 1.0 - 0.1 * genome.inbreeding()
+	if stress_days > 2.0:
+		n *= 0.85
 	return maxi(int(round(n)), 1)
 
 
@@ -214,6 +234,14 @@ func think(delta: float) -> void:
 	if dead:
 		sigmoid = 0.0
 		return
+	harass = maxf(harass - delta * harass * 0.035, 0.0)
+	if prey != null:
+		_hunt(delta)
+		return
+	if burst > 0.0:
+		return
+	if chaser != null and _flee():
+		return
 	if court_t > 0.0:
 		court_t -= delta
 		sigmoid = minf(sigmoid + delta * 4.0, 1.0)
@@ -228,9 +256,13 @@ func think(delta: float) -> void:
 	sigmoid = maxf(sigmoid - delta * 3.0, 0.0)
 	think_t -= delta
 	if think_t <= 0.0:
-		think_t = 0.4
-		var f = tank.nearest_flake(pos, in_box) if hunger > 0.25 and not tank.night else null
+		think_t = 0.15 if alarm > 0.0 else 0.4   # inquiet, il suit ses voisins de plus près (Bode et al.)
+		var f = null
+		# une femelle très harcelée ne va pas manger avec un mâle collé à elle (Magurran & Seghers)
+		if hunger > 0.25 and not tank.night and not (harass > 0.3 and tank.male_near(self, 40.0)):
+			f = tank.nearest_flake(pos, in_box, self)
 		if f != null:
+			schooling = false
 			go_to_world(f, MAX_SPEED)
 		elif partner and not partner.dead and pos.distance_to(partner.pos) < 45.0:
 			if randf() < 0.5:
@@ -238,6 +270,8 @@ func think(delta: float) -> void:
 				pause_left = 0.0
 			elif randf() < 0.05:
 				tank.try_mate(self, partner, false)   # accouplement « en douce »
+		elif schooling:
+			_school()
 	if tank.try_eat(self):
 		# ration quotidienne : environ 3 % du poids (choix de jeu)
 		hunger = maxf(hunger - FLAKE_MG / maxf(mass * 1000.0 * 0.03, 1.0), 0.0)
@@ -248,6 +282,7 @@ func decide() -> void:
 		super.decide()
 		return
 	partner = null
+	schooling = false
 	var water_h := bounds_max.y
 	if tank.water.o2 < O2_GASP:
 		wander(Vector3(bounds_min.x, water_h - 25.0, bounds_min.z), Vector3(bounds_max.x, water_h, bounds_max.z), CRUISE * 1.2)
@@ -257,8 +292,11 @@ func decide() -> void:
 			pause_left = randf_range(3.0, 8.0)
 	elif is_fry() and not in_box:
 		# les alevins restent cachés près des plantes
-		var px: float = tank.plant_x.pick_random()
-		wander(Vector3(px - 40.0, bounds_min.y, bounds_min.z), Vector3(px + 40.0, water_h * 0.4, bounds_max.z), CRUISE * 0.6)
+		var c: Vector3 = tank.fry_spot()
+		if c == Vector3.ZERO:
+			wander(bounds_min, Vector3(bounds_max.x, water_h * 0.4, bounds_max.z), CRUISE * 0.6)
+		else:
+			wander(Vector3(c.x - 40.0, bounds_min.y, c.z - 40.0), Vector3(c.x + 40.0, minf(c.y, water_h * 0.4), c.z + 40.0), CRUISE * 0.6)
 	elif male and mature and randf() < 0.45:
 		partner = tank.nearest_female(self)
 		if partner:
@@ -278,9 +316,106 @@ func _keep_out() -> void:
 func _shoal() -> void:
 	var lo := Vector3(bounds_min.x, lerpf(bounds_min.y, bounds_max.y, 0.4), bounds_min.z)
 	wander(lo, bounds_max, CRUISE)
-	if not in_box:
-		var c: Vector3 = tank.school_center(self)
-		target = target.lerp(c, 0.35).clamp(bounds_min, bounds_max)
+	roam = target
+	schooling = not in_box
+	if schooling:
+		_school()
+
+
+## Banc par voisins (Couzin ; Herbert-Read) : il ne voit que ses 6 voisins les plus proches.
+## Attraction vers leur centre s'il est loin, alignement sur leur cap, vitesse réglée sur la
+## distance au plus proche. Agité, il serre le banc. Coefficients : choix de jeu.
+func _school() -> void:
+	var L := 36.0 * body_scale
+	var tight := 0.7 if alarm > 0.0 else 1.0
+	if pos.distance_to(roam) < 40.0:
+		roam = Vector3(randf_range(bounds_min.x, bounds_max.x), randf_range(lerpf(bounds_min.y, bounds_max.y, 0.4), bounds_max.y), randf_range(bounds_min.z, bounds_max.z))
+	var dir := (roam - pos).normalized() * 0.5
+	var spd := CRUISE
+	var nb: Array = tank.neighbours(self)
+	if nb.is_empty():
+		var o = tank.nearest_mate(self)     # isolé : il rejoint le congénère le plus proche
+		if o != null:
+			dir += (o.pos - pos).normalized() * 1.2
+			spd = CRUISE * 1.3
+	else:
+		var c := Vector3.ZERO
+		var h := Vector2.ZERO
+		var nn := 1e9
+		for o in nb:
+			c += o.pos
+			h += Vector2(cos(o.yaw), sin(o.yaw))
+			nn = minf(nn, pos.distance_to(o.pos))
+		c /= nb.size()
+		var to_c := c - pos
+		var d := to_c.length()
+		if d > 3.0 * L * tight:
+			dir += to_c / d * clampf((d - 3.0 * L * tight) / (3.0 * L), 0.0, 1.5)
+		if h.length() > 0.1:
+			h = h.normalized()
+			dir += Vector3(h.x, 0.0, h.y) * 0.6
+		spd = CRUISE * (1.35 if nn > 3.0 * L * tight else (0.7 if nn < 1.5 * L else 1.0))
+	if not male and harass > 0.2:
+		var m = tank.nearest_male(self)     # elle s'écarte du mâle qui la poursuit (Darden & Croft)
+		if m != null and pos.distance_to(m.pos) < 120.0:
+			dir += (pos - m.pos).normalized() * harass * 1.5
+	if alarm > 0.0:
+		spd *= 1.3
+	if dir.length() < 0.01:
+		return
+	target = tank.keep_out((pos + dir.normalized() * 90.0).clamp(bounds_min, bounds_max))
+	speed_goal = spd
+	if alarm <= 0.0 and randf() < 0.02:
+		pause_left = randf_range(0.8, 2.5)
+
+
+## Poursuite d'un alevin : il abandonne au bout de 6 s ou si l'alevin se cache.
+func hunt(f: Guppy) -> void:
+	prey = f
+	hunt_t = 6.0
+	f.chaser = self
+	f.fleeing = false
+	court_t = 0.0
+	schooling = false
+
+
+func _hunt(delta: float) -> void:
+	hunt_t -= delta
+	if not is_instance_valid(prey) or prey.dead or hunt_t <= 0.0 or tank.hidden(prey):
+		_end_hunt()
+		return
+	go_to_world(prey.pos, MAX_SPEED * 1.15)
+	if burst <= 0.0 and hunt_t > 0.5 and pos.distance_to(prey.pos) < 90.0 and randf() < delta * 2.0:
+		burst = 0.35                        # attaque éclair
+	if pos.distance_to(prey.pos) < 18.0 * (body_scale + prey.body_scale) + 4.0:   # au contact (l'écartement empêche d'aller plus près)
+		tank.fry_caught(self, prey)
+		_end_hunt()
+
+
+func _end_hunt() -> void:
+	if is_instance_valid(prey) and prey.chaser == self:
+		prey.chaser = null
+		prey.fleeing = false
+	prey = null
+	decide()
+
+
+## L'alevin voit le chasseur à 70 px et file vers la cachette la plus proche.
+func _flee() -> bool:
+	if not is_instance_valid(chaser) or chaser.dead or chaser.prey != self:
+		chaser = null
+		fleeing = false
+		return false
+	if not fleeing and pos.distance_to(chaser.pos) < 70.0:
+		fleeing = true
+		burst = 0.3
+	if fleeing:
+		var r: Array = tank.refuge(pos)
+		if r[1] > 0.0:                      # un alevin nage moins vite qu'un adulte (choix de jeu : 70 %)
+			go_to_world(r[0], MAX_SPEED * 0.7)
+		else:                               # aucune cachette : il file droit devant le chasseur
+			go_to_world(pos + (pos - chaser.pos).normalized() * 120.0, MAX_SPEED * 0.7)
+	return fleeing
 
 
 func is_fry() -> bool:
@@ -306,6 +441,8 @@ func describe() -> String:
 	s += " · santé %d %% · faim %d %%" % [round(health * 100), round(hunger * 100)]
 	if cause != "":
 		s += " · souffre : " + cause
+	if not male and stress > 0.5:
+		s += " · harcelée (trop de mâles)"
 	if pregnant:
 		s += "\nGestante : jour %d sur %d" % [int(gest_t), int(gest_len)]
 	elif not male and mature and sperm.size() == 0:

@@ -24,6 +24,8 @@ var route: Array[Vector3] = []
 var yaw := 0.0
 var graze_left := 0.0
 var hop := 0.0                   # petite nage de la crevette (0 = au sol)
+var flick := 0.0                 # bond en arrière après une frayeur (crevette)
+var flick_dir := Vector3.ZERO
 var age := 100.0
 var length := 3.0
 var adult_len := 3.0
@@ -95,6 +97,16 @@ func _pick() -> void:
 	target = route.pop_front()
 
 
+## Frayeur : la crevette recule d'un bond (choix de jeu) ; l'escargot ne réagit pas.
+func startle(from: Vector3, k: float) -> void:
+	if dead or kind != Kind.SHRIMP or k < 0.15:
+		return
+	var away := Vector3(pos.x - from.x, 0.0, pos.z - from.z)
+	flick_dir = away.normalized() if away.length() > 1.0 else Vector3.RIGHT
+	flick = 0.4 * k
+	hop = 1.0
+
+
 func _process(delta: float) -> void:
 	if dead:
 		dead_t += delta
@@ -104,7 +116,14 @@ func _process(delta: float) -> void:
 	var spd := (14.0 if kind == Kind.SHRIMP else 3.5) * clampf(health * 1.3, 0.3, 1.0)
 	var to := target - pos
 	var move := Vector3.ZERO
-	if graze_left > 0.0:
+	if flick > 0.0:
+		flick -= delta
+		pos += flick_dir * 120.0 * delta
+		pos.x = clampf(pos.x, 60.0, tank.view.size.x - 60.0)
+		pos.z = clampf(pos.z, 20.0, 380.0)
+		if flick <= 0.0:
+			_pick()
+	elif graze_left > 0.0:
 		graze_left -= delta
 		if graze_left <= 0.0:
 			_pick()

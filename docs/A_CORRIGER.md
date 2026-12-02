@@ -14,3 +14,6 @@ Défauts connus, mis à jour au fil de l'eau.
 - Étape 6 : crevettes et escargots marchent en ligne droite vers un point de plante ou de roche, parfois un peu au-dessus de la feuille réelle (ils s'écartent maintenant entre eux).
 - Étape 7 : pendant le temps hors ligne, les poissons restent à leur place (accouplements tirés au sort, puis choix de la femelle comme en jeu).
 - Police par défaut de Godot ; les Endler utilisent les sprites du guppy réduits (les femelles Endler, grises, sont proches de la réalité).
+- Étape 9 : chasse jouée à l'écran seulement jusqu'à x60 ; au-delà et hors ligne, tirage selon la couverture (calé sur les chasses : mêmes pertes à ±5 %). Bébés crevettes et alevins de Corydoras restent au tirage.
+- Étape 9 : un alevin chassé est petit à l'écran, la poursuite se voit peu ; le pliage en C de la fuite n'est rendu que par une nage plus forte.
+- Étape 9 : les crevettes reculent d'un bond au toucher, mais ne fuient pas les poissons.

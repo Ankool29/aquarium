@@ -53,10 +53,12 @@ func is_fry() -> bool:
 func think(delta: float) -> void:
 	if dead or tank == null:
 		return
+	if burst > 0.0:
+		return
 	think_t -= delta
 	if think_t > 0.0:
 		return
-	think_t = 0.5
+	think_t = 0.2 if alarm > 0.0 else 0.5
 	if surface_t > 0.0:
 		surface_t -= 0.5
 	elif randf() < 0.004:
@@ -75,16 +77,23 @@ func decide() -> void:
 	if f != null and f.y < 30.0:
 		go_to_world(Vector3(f.x, 8.0, f.z), CRUISE)
 		return
-	# un point de sable, près du groupe
-	var c: Vector3 = tank.cory_center(self)
+	# un point de sable, près de ses voisins (ou du Corydoras le plus proche s'il est isolé)
+	var c: Vector3 = tank.flock_center(self, tank.corys)
 	var t := Vector3(randf_range(bounds_min.x, bounds_max.x), randf_range(8.0, 22.0), randf_range(bounds_min.z, bounds_max.z))
-	target = t.lerp(Vector3(c.x, t.y, c.z), 0.5).clamp(bounds_min, bounds_max)
+	target = t.lerp(Vector3(c.x, t.y, c.z), 0.8 if alarm > 0.0 else 0.5).clamp(bounds_min, bounds_max)
 	speed_goal = randf_range(CRUISE * 0.4, CRUISE * 0.9)
 	if randf() < 0.6:
 		pause_left = 0.0
 	if not tank.night and randf() < 0.5:
 		pause_left = randf_range(1.5, 5.0)        # fouille le sable avec ses barbillons
 	target = tank.keep_out(target)
+
+
+## Frayeur : il file et plonge au ras du sable.
+func startle(from: Vector3, k: float) -> void:
+	super.startle(from, k)
+	surface_t = 0.0
+	target.y = 8.0
 
 
 func live(hours: float, w: WaterSim) -> void:

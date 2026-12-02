@@ -27,6 +27,8 @@ var body_scale := 1.0            # taille du poisson (mâle plus petit que la fe
 var vigor := 1.0                 # 1 = en forme ; plus bas, nage molle
 var sigmoid := 0.0               # parade en S (0 à 1)
 var dead := false
+var burst := 0.0                 # fuite éclair (C-start) : accélération et virage très vifs
+var alarm := 0.0                 # secondes d'agitation après une frayeur : banc plus serré
 var foreshorten := true          # les vues trois-quarts PixelLab du mâle ressemblent au profil : on les raccourcit
 # vue PixelLab pour chaque secteur de 45° du cap (0 = vers la droite, sens horaire vu de dessus)
 var frame_by_sector := [0, 7, 2, 5, 4, 3, 6, 1]
@@ -66,6 +68,21 @@ func wander(lo: Vector3, hi: Vector3, spd: float) -> void:
 	speed_goal = randf_range(spd * 0.6, spd * 1.4)
 
 
+## Fuite éclair loin de `from` (C-start), force k de 0 à 1 (accoutumance).
+func startle(from: Vector3, k: float) -> void:
+	if dead or k < 0.15:
+		return
+	var away := pos - from
+	away.y *= 0.3
+	if away.length() < 1.0:
+		away = Vector3(randf_range(-1, 1), 0, randf_range(-1, 1))
+	target = (pos + away.normalized() * 220.0 * k).clamp(bounds_min, bounds_max)
+	speed_goal = MAX_SPEED * lerpf(1.0, 1.5, k)
+	pause_left = 0.0
+	burst = randf_range(0.6, 1.0) * k
+	alarm = maxf(alarm, 30.0 * k)
+
+
 func go_to_world(p: Vector3, spd: float) -> void:
 	target = p.clamp(bounds_min, bounds_max)
 	speed_goal = spd
@@ -79,6 +96,7 @@ func think(_delta: float) -> void:
 
 func _process(delta: float) -> void:
 	think(delta)
+	alarm = maxf(alarm - delta, 0.0)
 	if dead:
 		_sink(delta)
 		_draw_fish()
@@ -97,15 +115,23 @@ func _process(delta: float) -> void:
 		else:
 			decide()
 	else:
-		want = speed_goal * minf(dist / ARRIVE, 1.0) * lerpf(0.35, 1.0, vigor)
+		var hurry := speed_goal > MAX_SPEED * 1.05 or burst > 0.0      # chasse ou fuite : pas de freinage à l'arrivée
+		want = speed_goal * (1.0 if hurry else minf(dist / ARRIVE, 1.0)) * lerpf(0.35, 1.0, vigor)
 		if flat.length() > 4.0:
 			var goal_yaw := atan2(flat.y, flat.x)
-			var rate := TURN_RATE * lerpf(1.0, 0.55, minf(speed / MAX_SPEED, 1.0))
+			var rate := TURN_RATE * lerpf(1.0, 0.55, minf(speed / MAX_SPEED, 1.0)) * (5.0 if burst > 0.0 else 1.0)
 			yaw = rotate_toward(yaw, goal_yaw, rate * delta)
 			want *= lerpf(0.45, 1.0, (cos(angle_difference(yaw, goal_yaw)) + 1.0) * 0.5)
 	var prev := speed
-	speed = move_toward(speed, want, ACCEL * delta)
-	vy = move_toward(vy, clampf(to.y, -40.0, 40.0) * (0.6 if want > 0.0 else 0.0), 50.0 * delta)
+	speed = move_toward(speed, want, ACCEL * delta * (10.0 if burst > 0.0 else 1.0))
+	if burst > 0.0:
+		burst -= delta
+		effort = 1.0
+	var dv := 2.5 if speed_goal >= MAX_SPEED * 0.65 or burst > 0.0 else 1.0   # pressé : il monte et plonge plus vite
+	var vy_goal := clampf(to.y, -40.0, 40.0) * 0.6
+	if dv > 1.0:
+		vy_goal = to.y / maxf(dist, 1.0) * maxf(speed, 50.0)   # plongée franche vers le but
+	vy = move_toward(vy, vy_goal if want > 0.0 else 0.0, 50.0 * dv * delta)
 	pos += Vector3(cos(yaw), 0.0, sin(yaw)) * speed * delta + Vector3(0, vy * delta, 0)
 	pos = pos.clamp(bounds_min, bounds_max)
 
