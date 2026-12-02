@@ -10,3 +10,5 @@ Défauts connus, mis à jour au fil de l'eau.
 - Étape 6 : les escargots ne mangent pas encore les feuilles mortes des plantes ; les algues ne se voient que sur la vitre avant, la roche et le sable (pas sur les feuilles).
 - Étape 6 : vitesses des algues et du broutage = choix de jeu à régler en jouant.
 - Étape 6 bis : les images de marche des crevettes varient un peu de teinte d'une image à l'autre (génération PixelLab) ; l'escargot n'est pas animé.
+- Étape 7 : pendant le temps hors ligne, pas de nouvel accouplement (les femelles fécondées continuent leur gestation) ; les poissons restent à leur place.
+- Étape 7 : la boutique cache le milieu du bac quand elle est ouverte ; les textes des boutons ne sont pas encore traduits en icônes.

@@ -61,6 +61,31 @@ var glass_mat: ShaderMaterial
 var hair_node: Node2D
 var rock_x := 0.0
 
+# --- étape 7 : argent, stocks, sauvegarde, temps hors ligne ---
+const AWAY_MAX := 3.0 * 86400.0          # plafond du temps rattrapé à la réouverture (CONCEPTION.md)
+var money := Economy.START_MONEY
+var stock: Dictionary = Economy.START_STOCK.duplicate()
+var owned: Dictionary = Economy.START_OWNED.duplicate()
+var tests: Dictionary = {}               # dernière mesure : nom -> texte
+var use_save := true
+var save_t := 60.0
+var offline := false
+var away := {"born": 0, "deaths": {}}
+var money_lbl: Label
+var tab_rows: Dictionary = {}
+var tab := "Soins"
+var shop_panel: PanelContainer
+var shop_btns: Dictionary = {}
+var away_panel: PanelContainer
+var away_lbl: Label
+var menu_row: HBoxContainer
+var new_btn: Button
+var sell_btn: Button
+var feed_btn: Button
+var fert_btn: Button
+var strip_btn: Button
+var drop_btns: Array[Button] = []
+
 var light: CanvasModulate
 var hud_time: Label
 var hud_pop: Label
@@ -85,6 +110,32 @@ func _ready() -> void:
 	male_tex = _frames("res://art/guppy/rot_%d.png")
 	female_tex = _frames("res://art/guppy_f/rot_%d.png")
 
+	shrimp_tex = _frames("res://art/shrimp/rot_%d.png")
+	snail_tex = _frames("res://art/snail/rot_%d.png")
+	for d in 8:
+		shrimp_walk.append(_frames("res://art/shrimp/walk_" + str(d) + "_%d.png"))
+	light = CanvasModulate.new()
+	add_child(light)
+	# les outils de test (--script) et l'option « nosave » partent d'un bac neuf, sans sauvegarde ni boutique
+	var ua := OS.get_cmdline_user_args()
+	use_save = "save" in ua or not ("--script" in OS.get_cmdline_args() or "nosave" in ua)
+	var data := SaveGame.read() if use_save else {}
+	if data.is_empty():
+		_new_tank(w)
+	else:
+		_load(data)
+	if not use_save:
+		money = 1000000.0
+		for k in stock:
+			stock[k] = 1000000
+		for k in owned:
+			owned[k] = true
+	_build_hud()
+	if not data.is_empty():
+		_catch_up(data)
+
+
+func _new_tank(w: float) -> void:
 	water.reset()
 	water.seed_mature_media()
 	for i in 3 * 144:
@@ -104,18 +155,10 @@ func _ready() -> void:
 		f.health = 1.0
 
 	# Équipe de nettoyage : 10 crevettes Neocaridina et 2 planorbes (souvent arrivés avec les plantes)
-	shrimp_tex = _frames("res://art/shrimp/rot_%d.png")
-	snail_tex = _frames("res://art/snail/rot_%d.png")
-	for d in 8:
-		shrimp_walk.append(_frames("res://art/shrimp/walk_" + str(d) + "_%d.png"))
 	for i in 10:
 		_spawn_critter(Critter.Kind.SHRIMP, randf_range(90.0, 200.0), i < 4, Vector3(randf_range(100, w - 100), 0, randf_range(40, 360)))
 	for i in 2:
 		_spawn_critter(Critter.Kind.SNAIL, 60.0, false, Vector3(randf_range(100, w - 100), 0, randf_range(40, 360)))
-
-	light = CanvasModulate.new()
-	add_child(light)
-	_build_hud()
 
 
 func _frames(pattern: String) -> Array[Texture2D]:
@@ -261,6 +304,8 @@ func _shadow_texture() -> Texture2D:
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
+	var H := view.size.y
+	# en haut : heure, vitesse, argent, menu
 	var bar := HBoxContainer.new()
 	bar.position = Vector2(12, 10)
 	bar.add_theme_constant_override("separation", 8)
@@ -269,41 +314,128 @@ func _build_hud() -> void:
 	hud_time.custom_minimum_size = Vector2(150, 0)
 	bar.add_child(hud_time)
 	speed_btn = _btn(bar, "", _next_speed)
-	_btn(bar, "Nourrir", feed)
-	_btn(bar, "Changer 25 % d'eau", _change_water)
-	_btn(bar, "Tests d'eau", _toggle_tests)
-	_btn(bar, "Banc d'essai", func(): get_tree().change_scene_to_file("res://scenes/main.tscn"))
-	var bar2 := HBoxContainer.new()
-	bar2.position = Vector2(170, 64)
-	bar2.add_theme_constant_override("separation", 8)
-	layer.add_child(bar2)
-	prune_btn = _btn(bar2, "", _toggle_prune)
-	_btn(bar2, "Engrais", _fertilize)
-	co2_btn = _btn(bar2, "", _toggle_co2)
-	lamp_btn = _btn(bar2, "", _next_lamp)
-	_btn(bar2, "Jeter les boutures", func(): cuttings.clear())
-	var bar3 := HBoxContainer.new()
-	bar3.position = Vector2(170, 118)
-	bar3.add_theme_constant_override("separation", 8)
-	layer.add_child(bar3)
-	_btn(bar3, "+ 5 crevettes", _add_shrimp)
-	_btn(bar3, "+ 2 planorbes", _add_snails)
-	_btn(bar3, "Nettoyer la vitre", _clean_glass)
-	_btn(bar3, "Retirer les filamenteuses", _remove_hair)
+	money_lbl = Label.new()
+	money_lbl.custom_minimum_size = Vector2(140, 0)
+	money_lbl.add_theme_font_size_override("font_size", 22)
+	bar.add_child(money_lbl)
+	_btn(bar, "Menu", _toggle_menu)
+	menu_row = HBoxContainer.new()
+	menu_row.position = Vector2(12, 64)
+	menu_row.add_theme_constant_override("separation", 8)
+	menu_row.visible = false
+	layer.add_child(menu_row)
+	new_btn = _btn(menu_row, "Nouveau bac", _new_game)
+	_btn(menu_row, "Banc d'essai", _bench)
 
-	hud_pop = _label(layer, Vector2(14, 174))
-	hud_msg = _label(layer, Vector2(14, 224))
-	hud_test = _label(layer, Vector2(view.size.x - 300, 70))
-	hud_test.visible = false
-	hud_info = _label(layer, Vector2(14, view.size.y - 245))
+	# en bas : onglets, et au-dessus la rangée de boutons de l'onglet choisi
+	var tabs := HBoxContainer.new()
+	tabs.position = Vector2(12, H - 56)
+	tabs.add_theme_constant_override("separation", 8)
+	layer.add_child(tabs)
+	for t in ["Soins", "Plantes", "Boutique", "Tests"]:
+		_btn(tabs, t, _set_tab.bind(t)).custom_minimum_size = Vector2(130, 48)
+	var soins := _row(layer, "Soins")
+	feed_btn = _btn(soins, "", feed)
+	_btn(soins, "Changer 25 % d'eau", _change_water)
+	_btn(soins, "Nettoyer la vitre", _clean_glass)
+	_btn(soins, "Retirer les filamenteuses", _remove_hair)
+	var pl := _row(layer, "Plantes")
+	prune_btn = _btn(pl, "", _toggle_prune)
+	fert_btn = _btn(pl, "", _fertilize)
+	co2_btn = _btn(pl, "", _toggle_co2)
+	lamp_btn = _btn(pl, "", _next_lamp)
+	_btn(pl, "Jeter les boutures", func(): cuttings.clear())
+	var te := _row(layer, "Tests")
+	strip_btn = _btn(te, "", _test_strip)
+	for what in ["NH3", "NO2", "NO3", "pH", "PO4"]:
+		drop_btns.append(_btn(te, "Gouttes " + what, _test_drop.bind(what)))
+	_row(layer, "Boutique")
+	_build_shop(layer)
+
+	hud_pop = _label(layer, Vector2(14, 64))
+	hud_msg = _label(layer, Vector2(14, 114))
+	hud_test = _label(layer, Vector2(view.size.x - 470, 70))
+	hud_info = _label(layer, Vector2(14, 250))
 
 	card_bar = HBoxContainer.new()
-	card_bar.position = Vector2(14, view.size.y - 62)
+	card_bar.position = Vector2(14, H - 172)
 	card_bar.add_theme_constant_override("separation", 8)
 	layer.add_child(card_bar)
 	genes_btn = _btn(card_bar, "", _toggle_genes)
 	box_btn = _btn(card_bar, "", _toggle_box)
+	sell_btn = _btn(card_bar, "", _sell_selected)
 	_btn(card_bar, "Retirer du bac", _remove_selected)
+
+	away_panel = PanelContainer.new()
+	away_panel.position = Vector2(view.size.x * 0.5 - 300, 160)
+	away_panel.custom_minimum_size = Vector2(600, 0)
+	away_panel.visible = false
+	layer.add_child(away_panel)
+	var av := VBoxContainer.new()
+	away_panel.add_child(av)
+	away_lbl = Label.new()
+	away_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
+	av.add_child(away_lbl)
+	_btn(av, "OK", func(): away_panel.visible = false)
+	_set_tab("Soins")
+
+
+func _toggle_menu() -> void:
+	menu_row.visible = not menu_row.visible
+	new_btn.text = "Nouveau bac"
+
+
+func _bench() -> void:
+	save_now()
+	get_tree().change_scene_to_file("res://scenes/main.tscn")
+
+
+func _row(layer: CanvasLayer, t: String) -> HBoxContainer:
+	var r := HBoxContainer.new()
+	r.position = Vector2(12, view.size.y - 112)
+	r.add_theme_constant_override("separation", 8)
+	layer.add_child(r)
+	tab_rows[t] = r
+	return r
+
+
+func _set_tab(t: String) -> void:
+	tab = t
+	for k in tab_rows:
+		tab_rows[k].visible = k == t
+	if shop_panel:
+		shop_panel.visible = t == "Boutique"
+
+
+func _build_shop(layer: CanvasLayer) -> void:
+	shop_panel = PanelContainer.new()
+	shop_panel.position = Vector2(view.size.x * 0.5 - 330, 110)
+	layer.add_child(shop_panel)
+	var v := VBoxContainer.new()
+	shop_panel.add_child(v)
+	var t := Label.new()
+	t.text = "Boutique"
+	v.add_child(t)
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	v.add_child(grid)
+	for it in Economy.ITEMS:
+		var b := _btn(grid, "%s\n%s" % [it[1], Economy.euros(it[2])], _buy.bind(it))
+		b.custom_minimum_size = Vector2(160, 64)
+		shop_btns[it[0]] = b
+	var t2 := Label.new()
+	t2.text = "Couples de guppys de souche (un mâle et une femelle adultes)"
+	v.add_child(t2)
+	var g2 := GridContainer.new()
+	g2.columns = 4
+	g2.add_theme_constant_override("h_separation", 6)
+	g2.add_theme_constant_override("v_separation", 6)
+	v.add_child(g2)
+	for st in Economy.STRAINS:
+		var b := _btn(g2, "%s\n%s" % [st[0], Economy.euros(st[1])], _buy_strain.bind(st))
+		b.custom_minimum_size = Vector2(160, 64)
 
 
 func _label(layer: CanvasLayer, at: Vector2) -> Label:
@@ -336,16 +468,114 @@ func _toggle_prune() -> void:
 
 
 func _fertilize() -> void:
+	if not _use("engrais", "Plus d'engrais : achète un flacon à la boutique."):
+		return
 	water.fertilize()
 	message("Engrais ajouté : nitrates, phosphates, potassium, fer.")
 
 
 func _toggle_co2() -> void:
+	if not owned.co2:
+		message("Il faut d'abord acheter le kit CO2 à la boutique.")
+		return
 	water.co2_on = not water.co2_on
 
 
 func _next_lamp() -> void:
-	lamp_i = (lamp_i + 1) % LAMPS.size()
+	lamp_i = (lamp_i + 1) % (LAMPS.size() if owned.lampe_forte else LAMPS.size() - 1)
+
+
+## Prend une unité d'un stock ; message si vide.
+func _use(k: String, empty: String) -> bool:
+	if stock[k] <= 0:
+		if empty != "":
+			message(empty)
+		return false
+	stock[k] -= 1
+	return true
+
+
+func _buy(it: Array) -> void:
+	if it[3] == "gear" and owned[it[0]]:
+		return
+	if money < it[2]:
+		message("Pas assez d'argent : il manque %s." % Economy.euros(it[2] - money))
+		return
+	money -= it[2]
+	match it[3]:
+		"stock":
+			stock[it[0]] += it[4]
+			message("Acheté : %s." % it[1].replace("\n", " "))
+		"gear":
+			owned[it[0]] = true
+			message("Acheté : %s." % it[1].replace("\n", " "))
+		"animal":
+			match it[0]:
+				"crevettes": _add_shrimp()
+				"planorbes": _add_snails()
+				"bouture":
+					var nodes := []
+					for i in 8:
+						nodes.append({"len": StemPlant.BASE_INTERNODE, "age": 10.0, "hp": 1.0, "leaf": true, "v": randi() % 3, "red": 0.0, "pale": 0.0})
+					cuttings.append([nodes, randf_range(300, view.size.x - 300), 40.0])
+					message("Bouture achetée : elle flotte en surface. Touche le sable pour la planter.")
+
+
+func _buy_strain(st: Array) -> void:
+	if money < st[1]:
+		message("Pas assez d'argent : il manque %s." % Economy.euros(st[1] - money))
+		return
+	money -= st[1]
+	var w := view.size.x
+	var m: Array = st[2]
+	var fe: Array = st[3]
+	var a := _spawn(Genome.founder(true, m[0], m[1], [], m[2]), randf_range(120.0, 160.0), Vector3(randf_range(200, w - 200), 400, 150))
+	var b := _spawn(Genome.founder(false, fe[0], [], [], fe[1]), randf_range(120.0, 160.0), Vector3(randf_range(200, w - 200), 400, 150))
+	a.health = 1.0
+	b.health = 1.0
+	message("Couple %s ajouté (n°%d et n°%d)." % [st[0], a.id, b.id])
+
+
+func _test_strip() -> void:
+	if not _use("bandelettes", "Plus de bandelettes : achète une boîte à la boutique."):
+		return
+	tests["Bandelette"] = Economy.strip_text(water) + "  (jour %d)" % int(clock / 86400.0)
+
+
+func _test_drop(what: String) -> void:
+	if not _use("gouttes", "Plus de tests en gouttes : achète un coffret à la boutique."):
+		return
+	tests[what] = Economy.drop_text(water, what) + "  (jour %d)" % int(clock / 86400.0)
+
+
+func _sell_selected() -> void:
+	if selected:
+		var p := Economy.guppy_price(selected, fishes)
+		if p <= 0.0:
+			return
+		money += p
+		message("Poisson n°%d vendu %s." % [selected.id, Economy.euros(p)])
+		fishes.erase(selected)
+		selected.queue_free()
+		selected = null
+	elif sel_critter:
+		var p := Economy.critter_price(sel_critter)
+		if p <= 0.0:
+			return
+		money += p
+		message("Vendu %s." % Economy.euros(p))
+		critters.erase(sel_critter)
+		sel_critter.queue_free()
+		sel_critter = null
+
+
+func _new_game() -> void:
+	if new_btn.text == "Nouveau bac":
+		new_btn.text = "Tout effacer ? Touche encore"
+		return
+	SaveGame.erase()
+	use_save = false                      # pas de sauvegarde de l'ancien bac à la sortie
+	get_tree().reload_current_scene()
 
 
 func _change_water() -> void:
@@ -377,10 +607,6 @@ func _remove_hair() -> void:
 	message("Filamenteuses retirées à la main. Elles repousseront si les plantes manquent de CO2 sous forte lumière.")
 
 
-func _toggle_tests() -> void:
-	hud_test.visible = not hud_test.visible
-
-
 func _toggle_genes() -> void:
 	show_genes = not show_genes
 
@@ -392,7 +618,7 @@ func message(t: String) -> void:
 
 ## Mettre la femelle sélectionnée au pondoir, ou en sortir tout ce qui s'y trouve.
 func _toggle_box() -> void:
-	if selected == null:
+	if selected == null or not owned.pondoir:
 		return
 	if selected.in_box:
 		for f in fishes:
@@ -413,6 +639,11 @@ func _set_box(f: Guppy, inside: bool) -> void:
 
 
 func _remove_selected() -> void:
+	if sel_critter:
+		critters.erase(sel_critter)
+		sel_critter.queue_free()
+		sel_critter = null
+		return
 	if selected == null:
 		return
 	fishes.erase(selected)
@@ -423,6 +654,8 @@ func _remove_selected() -> void:
 
 ## Nourriture proportionnelle à la population (≈ 3 % du poids par jour).
 func feed() -> void:
+	if not _use("repas", "Plus de nourriture : achète une boîte à la boutique."):
+		return
 	var mass := 0.0
 	var boxed := false
 	for g in fishes:
@@ -576,6 +809,7 @@ func give_birth(f: Guppy) -> void:
 	var n := f.brood_size()
 	var room := maxi(MAX_FISH - alive, 0)
 	var born := mini(n, room)
+	away.born += born
 	for i in born:
 		var s: Array = f.pick_father()
 		var g := Genome.cross(f.genome, s[0])
@@ -647,11 +881,14 @@ func add_clutch(at: Vector3, eggs: int, days: float) -> void:
 
 
 func on_death(f: Guppy) -> void:
+	away.deaths[f.cause] = away.deaths.get(f.cause, 0) + 1
 	message("Le poisson n°%d est mort (%s)." % [f.id, f.cause])
 
 
 ## Une heure de jeu : les adultes libres mangent des alevins, les corps disparaissent.
 func _hourly() -> void:
+	if owned.distributeur and int(clock / 3600.0) % 24 == 12:
+		_auto_feed()
 	var hunters := 0
 	for g in fishes:
 		if not g.dead and not g.in_box and g.length >= 2.5:
@@ -708,38 +945,67 @@ func _hourly() -> void:
 
 # --- Temps ---------------------------------------------------------------------
 
+## Distributeur : un repas par jour à midi. Hors ligne, les poissons mangent directement.
+func _auto_feed() -> void:
+	if not offline:
+		feed()
+		return
+	if not _use("repas", ""):
+		return
+	var eaten := 0.0
+	for g in fishes:
+		if not g.dead and g.hunger > 0.2:
+			eaten += minf(g.mass * 1000.0 * 0.03, Guppy.FLAKE_MG * 3.0)
+			g.hunger = 0.0
+	water.eat(eaten)
+
+
 func _process(delta: float) -> void:
 	acc += delta * SPEEDS[speed_i][1]
 	var steps := 0
 	while acc >= STEP_SECONDS and steps < 40:
 		acc -= STEP_SECONDS
 		steps += 1
-		clock += STEP_SECONDS
-		var mass := 0.0
-		for g in fishes:
-			if not g.dead:
-				mass += g.mass
-		for c in critters:
-			if not c.dead:
-				mass += c.mass
-		water.biomass = mass
-		var hour_now := fmod(clock / 3600.0, 24.0)
-		water.lights = hour_now >= LIGHT_ON and hour_now < LIGHT_OFF
-		for pl in plants:
-			pl.grow(STEP_SECONDS / 86400.0, water, LAMPS[lamp_i][1])
-		var vigor := 0.0
-		for pl in plants:
-			vigor = maxf(vigor, clampf(pl.rate_avg / 0.6, 0.0, 1.0))
-		algae.grow(STEP_SECONDS / 86400.0, water, LAMPS[lamp_i][1] if water.lights else 0.0, vigor)
-		water.step(STEP_SECONDS / 86400.0)
-		for g in fishes.duplicate():
-			g.live(STEP_SECONDS / 3600.0, water)
-		for c in critters.duplicate():
-			c.live(STEP_SECONDS / 3600.0, water)
-		if int(clock) % 3600 == 0:
-			_hourly()
+		_sim_step()
 	if steps >= 40:
 		acc = 0.0
+	if use_save:
+		save_t -= delta
+		if save_t <= 0.0:
+			save_t = 60.0
+			save_now()
+	_frame(delta)
+
+
+## Un pas de 10 minutes de jeu : lumière, plantes, algues, chimie, animaux.
+func _sim_step() -> void:
+	clock += STEP_SECONDS
+	var mass := 0.0
+	for g in fishes:
+		if not g.dead:
+			mass += g.mass
+	for c in critters:
+		if not c.dead:
+			mass += c.mass
+	water.biomass = mass
+	var hour_now := fmod(clock / 3600.0, 24.0)
+	water.lights = hour_now >= LIGHT_ON and hour_now < LIGHT_OFF
+	for pl in plants:
+		pl.grow(STEP_SECONDS / 86400.0, water, LAMPS[lamp_i][1])
+	var vigor := 0.0
+	for pl in plants:
+		vigor = maxf(vigor, clampf(pl.rate_avg / 0.6, 0.0, 1.0))
+	algae.grow(STEP_SECONDS / 86400.0, water, LAMPS[lamp_i][1] if water.lights else 0.0, vigor)
+	water.step(STEP_SECONDS / 86400.0)
+	for g in fishes.duplicate():
+		g.live(STEP_SECONDS / 3600.0, water)
+	for c in critters.duplicate():
+		c.live(STEP_SECONDS / 3600.0, water)
+	if int(clock) % 3600 == 0:
+		_hourly()
+
+
+func _frame(delta: float) -> void:
 	var hour := fmod(clock / 3600.0, 24.0)
 	night = hour < LIGHT_ON or hour >= LIGHT_OFF
 	var dawn := clampf(minf(hour - (LIGHT_ON - 0.5), LIGHT_OFF - hour) / 0.5, 0.0, 1.0)
@@ -782,6 +1048,8 @@ func _separate(delta: float) -> void:
 
 ## Point équivalent hors du pondoir (pour les poissons libres).
 func keep_out(p: Vector3) -> Vector3:
+	if not owned.pondoir:
+		return p
 	var m := 14.0
 	var lo := box_min - Vector3(m, m, m)
 	var hi := box_max + Vector3(m, m, m)
@@ -826,6 +1094,15 @@ func _update_hud(hour: float, delta: float) -> void:
 	var day := int(clock / 86400.0)
 	hud_time.text = "Jour %d  %02d:%02d" % [day, int(hour), int(fmod(hour, 1.0) * 60.0)]
 	speed_btn.text = "Vitesse " + str(SPEEDS[speed_i][0])
+	money_lbl.text = Economy.euros(money)
+	feed_btn.text = "Nourrir (%d)" % stock.repas
+	fert_btn.text = "Engrais (%d)" % stock.engrais
+	strip_btn.text = "Bandelette (%d)" % stock.bandelettes
+	for b in drop_btns:
+		b.disabled = stock.gouttes <= 0
+	for k in shop_btns:
+		if owned.has(k):
+			shop_btns[k].disabled = owned[k]
 	var m := 0
 	var fe := 0
 	var young := 0
@@ -859,7 +1136,15 @@ func _update_hud(hour: float, delta: float) -> void:
 	msg_t -= delta
 	if msg_t <= 0.0:
 		hud_msg.text = ""
-	card_bar.visible = selected != null
+	card_bar.visible = selected != null or sel_critter != null
+	genes_btn.visible = selected != null
+	var price := 0.0
+	if selected:
+		price = Economy.guppy_price(selected, fishes)
+	elif sel_critter:
+		price = Economy.critter_price(sel_critter)
+	sell_btn.visible = price > 0.0
+	sell_btn.text = "Vendre " + Economy.euros(price)
 	if selected:
 		var t := selected.describe()
 		if show_genes:
@@ -867,27 +1152,29 @@ func _update_hud(hour: float, delta: float) -> void:
 		hud_info.text = t
 		genes_btn.text = "Cacher les gènes" if show_genes else "Voir les gènes"
 		box_btn.text = "Sortir du pondoir" if selected.in_box else "Mettre au pondoir"
-		box_btn.visible = selected.in_box or (not selected.male and selected.mature)
+		box_btn.visible = owned.pondoir and (selected.in_box or (not selected.male and selected.mature))
 	elif sel_critter:
+		box_btn.visible = false
 		hud_info.text = sel_critter.describe()
 	else:
 		hud_info.text = "Touche un poisson, une crevette ou un escargot pour voir sa fiche."
 	prune_btn.text = "Taille : oui" if prune_mode else "Taille : non"
-	co2_btn.text = "CO2 : oui" if water.co2_on else "CO2 : non"
+	co2_btn.text = ("CO2 : oui" if water.co2_on else "CO2 : non") if owned.co2 else "CO2 (à acheter)"
 	lamp_btn.text = "Lumière : " + str(LAMPS[lamp_i][0])
+	hud_test.visible = tab == "Tests"
 	if hud_test.visible:
 		var stems := 0
 		var rate := 0.0
-		var lim := ""
 		for pl in plants:
 			stems += pl.live_stems()
 			rate = maxf(rate, pl.rate_avg)
-			if pl.limit != "":
-				lim = pl.limit
-		hud_test.text = "Température %.1f °C\npH %.2f\nKH %.1f °d\nNH3 %.3f mg/L\nNO2 %.2f mg/L\nNO3 %.0f mg/L\nPO4 %.2f mg/L\nK %.1f mg/L\nFe %.2f mg/L\nO2 %.1f mg/L\nCO2 %.0f mg/L\nGH %.1f °d\n\nPlantes : %d tiges\npousse %.1f cm/jour\nfreinées par : %s\n\nAlgues (mg) : diatomées %d\nvertes %d, filamenteuses %d\nsilicates %.1f mg/L" % [
-			water.temp, water.ph(), water.kh, water.nh3_free(), water.no2_mg(), water.no3_mg(), water.po4, water.k, water.fe,
-			water.o2, water.co2, water.gh, stems, rate, lim if lim != "" else "rien",
-			int(algae.diatoms), int(algae.green), int(algae.hair), algae.silica]
+		var t := "Thermomètre : %.1f °C\nGouttes en stock : %d\n" % [water.temp, stock.gouttes]
+		if tests.is_empty():
+			t += "\nAucune mesure : une bandelette donne pH, KH, GH, nitrites, nitrates à peu près ;\nles gouttes mesurent un paramètre précisément (l'ammoniaque seulement en gouttes)."
+		for k in tests:
+			t += "\n" + tests[k]
+		t += "\n\nCe qu'on voit : %d tiges, pointes qui poussent de %.1f cm/jour" % [stems, rate]
+		hud_test.text = t
 
 
 ## Bouture flottante : une tige couchée sous la surface, qui dérive doucement.
@@ -925,6 +1212,8 @@ func _draw() -> void:
 		var p := view.project(cl[0])
 		draw_circle(p, 3.0 * view.scale(cl[0].z), Color(0.95, 0.85, 0.7, 0.55))
 	# pondoir : boîte transparente suspendue contre la vitre avant
+	if not owned.pondoir:
+		return
 	var a := view.project(Vector3(box_min.x - 12, box_max.y + 14, box_max.z))
 	var b := view.project(Vector3(box_max.x + 12, box_min.y - 14, box_max.z))
 	draw_rect(Rect2(a, b - a), Color(0.85, 0.95, 1.0, 0.07))
@@ -950,3 +1239,112 @@ func _draw_hair() -> void:
 			var sway := sin(t * 0.8 + i + y * 0.05) * y * 0.15
 			pts.append(view.project(base + Vector3(sway, y, 0)))
 		hair_node.draw_polyline(pts, Color(0.36, 0.58, 0.16, 0.9), 2.0)
+
+
+# --- Sauvegarde et temps hors ligne (étape 7) -------------------------------------
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT]:
+		save_now()
+
+
+func save_now() -> void:
+	if not use_save or not is_inside_tree():
+		return
+	var fish_data := []
+	for f in fishes:
+		var sp := []
+		for s in f.sperm:
+			sp.append([SaveGame.dump(s[0]), s[1], s[2]])
+		fish_data.append({"f": SaveGame.dump(f), "genome": SaveGame.dump(f.genome), "sperm": sp})
+	var crit := []
+	for c in critters:
+		crit.append(SaveGame.dump(c))
+	var pl := []
+	for p in plants:
+		pl.append(SaveGame.dump(p))
+	SaveGame.write({
+		"version": SaveGame.VERSION, "unix": Time.get_unix_time_from_system(),
+		"tank": SaveGame.dump(self, ["acc", "save_t", "offline", "away", "tab", "speed_i", "flakes", "bubbles", "bubble_t",
+			"night", "msg_t", "use_save", "prune_mode", "show_genes", "plant_x", "free_min", "free_max", "box_min", "box_max", "rock_x", "bubble_src"]),
+		"water": SaveGame.dump(water), "algae": SaveGame.dump(algae),
+		"fish": fish_data, "critters": crit, "plants": pl})
+
+
+func _genome(d: Dictionary) -> Genome:
+	var g := Genome.new()
+	SaveGame.restore(g, d)
+	return g
+
+
+func _load(data: Dictionary) -> void:
+	SaveGame.restore(self, data.tank)
+	SaveGame.restore(water, data.water)
+	SaveGame.restore(algae, data.algae)
+	for i in data.plants.size():
+		var d: Dictionary = data.plants[i]
+		if i >= plants.size():
+			_add_plant(plants[0].leaf_tex, d.base_x, d.depth, 0, 0.0)
+		SaveGame.restore(plants[i], d)
+	for d in data.fish:
+		var f := Guppy.new()
+		f.view = view
+		f.tank = self
+		f.genome = _genome(d.genome)
+		SaveGame.restore(f, d.f)
+		for s in d.sperm:
+			f.sperm.append([_genome(s[0]), s[1], s[2]])
+		add_child(f)
+		f.setup_look(shadow_tex)
+		fishes.append(f)
+	for d in data.critters:
+		var c := Critter.new()
+		c.view = view
+		c.tank = self
+		SaveGame.restore(c, d)
+		add_child(c)
+		if c.kind == Critter.Kind.SHRIMP:
+			c.setup(shrimp_tex, shrimp_walk)
+		else:
+			c.setup(snail_tex)
+		critters.append(c)
+
+
+## Le bac rattrape le temps passé jeu fermé (temps réel, au plus 3 jours), puis affiche un résumé.
+func _catch_up(data: Dictionary) -> void:
+	var gone := clampf(Time.get_unix_time_from_system() - data.unix, 0.0, AWAY_MAX)
+	var n := int(gone / STEP_SECONDS)
+	if n < 6:
+		return
+	var before_f := 0
+	for g in fishes:
+		if not g.dead:
+			before_f += 1
+	var before_s := _count(Critter.Kind.SHRIMP)
+	var before_n := _count(Critter.Kind.SNAIL)
+	var fry0 := eaten_fry
+	away = {"born": 0, "deaths": {}}
+	offline = true
+	for i in n:
+		_sim_step()
+	offline = false
+	var after_f := 0
+	for g in fishes:
+		if not g.dead:
+			after_f += 1
+	var h := int(n * STEP_SECONDS / 3600.0)
+	var t := "Pendant ton absence (%d j %d h) :\n" % [h / 24, h % 24]
+	t += "- guppys : %d → %d, %d alevins nés, %d mangés\n" % [before_f, after_f, away.born, eaten_fry - fry0]
+	if not away.deaths.is_empty():
+		var parts := []
+		for k in away.deaths:
+			parts.append("%d (%s)" % [away.deaths[k], k])
+		t += "- morts : " + ", ".join(parts) + "\n"
+	t += "- crevettes : %d → %d, planorbes : %d → %d\n" % [before_s, _count(Critter.Kind.SHRIMP), before_n, _count(Critter.Kind.SNAIL)]
+	if not owned.distributeur:
+		t += "- personne ne les a nourris (le distributeur automatique est à la boutique)\n"
+	if algae.glass_cover() > 0.3:
+		t += "- la vitre est à nettoyer\n"
+	away_lbl.text = t
+	away_panel.visible = true
+	message("")

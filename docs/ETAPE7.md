@@ -39,3 +39,6 @@ Feuille de route : `CONCEPTION.md`, point 7. Les chiffres d'argent sont des choi
 
 ## Hors étape
 Plusieurs bacs, quêtes ou concours, couleurs des crevettes et nouvelles souches de guppy (`IDEE_COULEURS.md`).
+
+## Vérifié (tools/test_save.gd)
+Bac de 20 jours sauvegardé, fermé « depuis 2 jours », rouvert : argent, stocks, matériel, tests, génomes et réserves de sperme des 8 guppys, 32 crevettes et planorbes, tiges des plantes retrouvés ; 2 jours rattrapés, 2 repas pris par le distributeur, résumé affiché.

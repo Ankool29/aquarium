@@ -26,7 +26,7 @@ static func _chrom(is_y: bool) -> Dictionary:
 
 
 ## Poisson fondateur : allèles tirés selon des fréquences de souche d'élevage.
-static func founder(male: bool, x_genes: Array, y_genes: Array, recessive_het: Array) -> Genome:
+static func founder(male: bool, x_genes: Array, y_genes: Array, recessive_het: Array, recessive_hom: Array = []) -> Genome:
 	var g := Genome.new()
 	g.c1 = _chrom(false)
 	g.c2 = _chrom(male)
@@ -35,7 +35,7 @@ static func founder(male: bool, x_genes: Array, y_genes: Array, recessive_het: A
 	for k in y_genes:
 		g.c2[k] = true
 	for k in BASE:
-		g.auto[k] = [1, 0 if k in recessive_het else 1]
+		g.auto[k] = [0 if k in recessive_hom else 1, 0 if k in recessive_het or k in recessive_hom else 1]
 	for k in LOAD:
 		g.auto[k] = [0 if randf() < 0.12 else 1, 0 if randf() < 0.12 else 1]
 	for p in POLY:
