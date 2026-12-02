@@ -2,7 +2,7 @@ extends Node2D
 ## Le bac vivant : eau simulée (WaterSim), guppys (comportement, génétique, reproduction),
 ## nourriture, jour et nuit, pondoir, interface.
 
-const SAND_H := 72
+const SAND_H := 190                      # bande de sable plus large : on plante et on pose à toutes les profondeurs
 const STEP_SECONDS := 600.0              # pas de la chimie : 10 min de jeu
 const SPEEDS := [["x1", 1.0], ["x60", 60.0], ["x600", 600.0], ["x3600", 3600.0]]
 const LIGHT_ON := 10.0                   # éclairage de 10 h à 19 h : 9 h (RECHERCHE_EAU : 7 à 9 h avec CO2)
@@ -244,8 +244,10 @@ func _build_decor(w: float) -> void:
 	sm.set_shader_parameter("sand_tex", sand_tex)
 	sm.set_shader_parameter("rect_size", Vector2(w, SAND_H))
 	sm.set_shader_parameter("tex_size", Vector2(sand_tex.get_width(), sand_tex.get_height()))
-	sm.set_shader_parameter("far_x", 0.82)
-	sm.set_shader_parameter("far_fog", 0.5)
+	sm.set_shader_parameter("far_x", DepthView.FAR_X)
+	sm.set_shader_parameter("far_scale", DepthView.FAR_SCALE)
+	sm.set_shader_parameter("front_pad", view.front_pad)
+	sm.set_shader_parameter("far_fog", 0.6)
 	sand.material = sm
 	sand.position = Vector2(0, view.size.y - SAND_H)
 	sand.size = Vector2(w, SAND_H)
@@ -254,7 +256,7 @@ func _build_decor(w: float) -> void:
 	add_child(sand)
 
 	var leaves: Array[Texture2D] = [load("res://art/rotala/leaf_0.png"), load("res://art/rotala/leaf_3.png"), load("res://art/rotala/leaf_10.png")]
-	for p in [[0.10, 340.0, 7], [0.58, 330.0, 8], [0.86, 320.0, 7], [0.26, 170.0, 6]]:
+	for p in [[0.10, 330.0, 7], [0.58, 300.0, 8], [0.86, 230.0, 7], [0.30, 110.0, 6]]:
 		_add_plant(leaves, w * p[0], p[1], p[2], randf_range(8.0, 14.0))
 	_decor(load("res://art/rock.png"), w * 0.70, 80.0, 14.0)
 	rock_x = w * 0.70
@@ -360,9 +362,6 @@ func _build_hud() -> void:
 	ui.add_child(menu_row)
 	new_btn = _btn(menu_row, "Nouveau bac", _new_game)
 	_btn(menu_row, "Banc d'essai", _bench)
-	_btn(menu_row, "Essai 3D", func():
-		save_now()
-		get_tree().change_scene_to_file("res://scenes/essai3d.tscn"))
 	for b in menu_row.get_children():
 		b.custom_minimum_size = Vector2(0, 44)
 
@@ -919,9 +918,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## Taille d'une tige, ou replantation d'une bouture sur le sable. Renvoie vrai si le toucher est pris.
 func _touch_plants(at: Vector2) -> bool:
-	var sand_top := view.size.y - SAND_H
+	var sand_top := view.back_y()
 	if at.y >= sand_top and not cuttings.is_empty():
-		var d := clampf((view.size.y - 10.0 - at.y) / (SAND_H - 16.0), 0.0, 1.0) * DepthView.DEPTH
+		var d := view.depth_at(at.y)
 		var wp := view.unproject(at, d)
 		var c: Array = cuttings.pop_front()
 		var best: StemPlant = null

@@ -18,7 +18,7 @@ Godot 4.7, GDScript, écran en paysage, cible mobile (Galaxy S25 Ultra), rendu 2
 - `scripts/water_sim.gd` (`WaterSim`) : chimie de l'eau par bilans (azote en mg/L de N, temps en jours) : cycle de l'azote, bactéries AOB/NOB, O2, CO2, KH, pH, chlorure ; actions du joueur.
 - `scripts/chart.gd` (`Chart`) : courbe défilante.
 - `scripts/main.gd` : banc d'essai de l'étape 1 (courbes, vitesses du temps, boutons). Scène : `scenes/main.tscn`.
-- `scripts/depth_view.gd` (`DepthView`) : projection 2.5D (x, hauteur, profondeur) -> écran, échelle, voile d'eau, ordre d'affichage.
+- `scripts/depth_view.gd` (`DepthView`) : projection 2.5D en perspective (échelle en 1/distance, sol qui converge vers un horizon) : (x, hauteur, profondeur) -> écran, profondeur du sable touché (`depth_at`), voile d’eau, ordre d’affichage. Bande de sable de 190 px avec la tranche vue à travers la vitre avant (`shaders/sand.gdshader`).
 - `scripts/fish.gd` (`Fish`) : nage 3D d'un poisson (cap qui tourne, 8 vues PixelLab dans `art/guppy/`, effort, inclinaison, ombre), pilote `shaders/fish_swim.gdshader` (ondulation, tramage entre deux vues voisines pendant les virages, rendu net à toute échelle). Décor : `shaders/pixel_sharp.gdshader`.
 - `scripts/genome.gd` (`Genome`) : génome du guppy (X/Y, gènes liés au sexe exprimés chez le mâle, récessifs de fond, caractères à plusieurs gènes, charge de consanguinité), croisement, phénotype en clair, génotype.
 - `scripts/guppy.gd` (`Guppy`, hérite de `Fish`) : besoins, santé selon l'eau, comportement, croissance, maturité, accouplement, réserve de sperme, gestation, couleurs du shader selon les gènes. Sprites femelle (et alevins) dans `art/guppy_f/`.
