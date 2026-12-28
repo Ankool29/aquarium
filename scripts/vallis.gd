@@ -67,11 +67,21 @@ func grow(dt: float, w: WaterSim, par_surface: float) -> bool:
 		w.plant_uptake(dry * StemPlant.N_FRAC, dry * StemPlant.P_FRAC, dry * StemPlant.K_FRAC, dry * StemPlant.FE_FRAC)
 		w.plant_o2 += dry * 1.07
 		w.plant_co2 += dry * 1.47
-	queue_redraw()
 	return leaves.size() >= 6 and randf() < RUNNER_CHANCE * dt * clampf(rate / MAX_RATE * 2.0, 0.0, 1.0)
 
 
 ## Point écran de la base, pour l'arracher en mode Taille.
+var redraw_t := 0.0
+
+
+## Les rubans ondulent : redessin 20 fois par seconde (avant : seulement à chaque pas de chimie).
+func _process(delta: float) -> void:
+	redraw_t -= delta
+	if redraw_t <= 0.0:
+		redraw_t = 1.0 / 20.0
+		queue_redraw()
+
+
 func base_screen() -> Vector2:
 	return view.project(Vector3(base_x, 0.0, depth))
 

@@ -51,6 +51,11 @@ var hunts_won := 0
 var tap_k := 1.0                         # force de la frayeur au toucher (accoutumance)
 var tap_last := -1e9
 var harass_ratio := [0.0, 0.0]          # pression des mâles : [bac, pondoir]
+var feeders: Array[Guppy] = []          # guppys affamés, refaits à chaque image (étape 11)
+var grid := {}                           # poissons rangés par cases de GRID px (x, profondeur)
+const GRID := 80.0
+var egg_dots := {}                       # position des œufs de chaque ponte, calculée une fois
+var perf_ms := 0.0
 var co2_fx: Vfx                          # filet de bulles du diffuseur de CO2 (étape 10)
 const MAX_VFX := 30
 const VFX_SIZE := {"nourriture": 2.0, "bulle_eclate": 1.2}   # agrandissement à l'écran (choix de jeu)
@@ -1230,20 +1235,32 @@ func _in_box(p: Vector3) -> bool:
 ## Miette la plus proche. Un guppy (`me`) laisse une miette à un plus gros, sauf s'il en est
 ## nettement plus près (compétition selon la taille : Bassar et al.). Choix de jeu : 20 %.
 func nearest_flake(p: Vector3, boxed: bool, me: Guppy = null):
-	var best = null
-	var bd := 900.0                      # la nourriture qui tombe se voit de loin
+	var best := [null, null, null]       # les 3 miettes les plus proches, triées à la main (sort_custom est lent)
+	var bd := [900.0, 900.0, 900.0]      # la nourriture qui tombe se voit de loin
 	for f in flakes:
-		if _in_box(f[0]) != boxed or f.size() > 2:
+		if f.size() > 2:
 			continue
-		var d: float = p.distance_to(f[0])
-		if d < bd and not (me and _bigger_closer(me, f[0], d)):
-			bd = d
-			best = f[0]
-	return best
+		var fp: Vector3 = f[0]
+		var d := p.distance_to(fp)
+		if d >= bd[2] or (owned.pondoir and _in_box(fp) != boxed) or (boxed and not owned.pondoir):
+			continue
+		var i := 2
+		while i > 0 and d < bd[i - 1]:
+			bd[i] = bd[i - 1]
+			best[i] = best[i - 1]
+			i -= 1
+		bd[i] = d
+		best[i] = fp
+	for i in 3:                          # le plus gros d'abord, sur ces 3 miettes seulement
+		if best[i] != null and (me == null or not _bigger_closer(me, best[i], bd[i])):
+			return best[i]
+	return null
 
 
 func _bigger_closer(me: Guppy, at: Vector3, d: float) -> bool:
-	for g in fishes:
+	for g in (feeders if not feeders.is_empty() else fishes):
+		if not feeders.is_empty() and g.length <= me.length * 1.1:
+			break                        # liste triée : les suivants sont plus petits
 		if g != me and not g.dead and g.in_box == me.in_box and g.hunger > 0.25 and g.length > me.length * 1.1:
 			if g.pos.distance_to(at) < d / 0.8:
 				return true
@@ -1254,7 +1271,7 @@ func _bigger_closer(me: Guppy, at: Vector3, d: float) -> bool:
 func try_eat(g: Guppy) -> bool:
 	for i in flakes.size():
 		if flakes[i].size() < 3 and g.pos.distance_to(flakes[i][0]) < 24.0:
-			for o in fishes:
+			for o in (feeders if not feeders.is_empty() else fishes):
 				if o != g and not o.dead and o.hunger > 0.25 and o.length > g.length and o.pos.distance_to(flakes[i][0]) < 24.0:
 					return false
 			flakes.remove_at(i)
@@ -1278,15 +1295,21 @@ func nearest_female(m: Guppy) -> Guppy:
 ## Les 6 congénères les plus proches à moins de SEE (Couzin ; Herbert-Read). Un Endler compte comme un guppy.
 func neighbours(me: Guppy) -> Array:
 	var near: Array = []
-	for g in fishes:
-		if g != me and not g.dead and g.in_box == me.in_box and not g.is_fry():
+	for g in (_near(me.pos, 2) if not grid.is_empty() else fishes):
+		if g is Guppy and g != me and not g.dead and g.in_box == me.in_box and not g.is_fry():
 			var d := me.pos.distance_to(g.pos)
 			if d < SEE:
 				near.append([d, g])
-	near.sort_custom(func(a, b): return a[0] < b[0])
-	var out: Array = []
-	for i in mini(near.size(), 6):
-		out.append(near[i][1])
+	var out: Array = []                  # les 6 plus proches, choisis à la main (sort_custom est lent)
+	for k in mini(near.size(), 6):
+		var bi := k
+		for i in range(k + 1, near.size()):
+			if near[i][0] < near[bi][0]:
+				bi = i
+		var tmp = near[k]
+		near[k] = near[bi]
+		near[bi] = tmp
+		out.append(near[k][1])
 	return out
 
 
@@ -1667,6 +1690,8 @@ func _hourly() -> void:
 		for j in mini(e.n, maxi(MAX_CORY - corys.size(), 0)):
 			_spawn_cory(0.0, randf() < 0.5, Vector3(e.x + randf_range(-20, 20), 10, randf_range(20, 80)))
 	cory_eggs = ek
+	if cory_eggs.is_empty():
+		egg_dots.clear()
 	var kco: Array[Cory] = []
 	for c in corys:
 		var gone := false
@@ -1812,6 +1837,7 @@ func _frame(delta: float) -> void:
 	var dawn := clampf(minf(hour - (LIGHT_ON - 0.5), LIGHT_OFF - hour) / 0.5, 0.0, 1.0)
 	light.color = Color(0.22, 0.27, 0.42).lerp(Color.WHITE, dawn)
 
+	_build_grid()
 	_separate(delta)
 	_update_co2_fx()
 	_update_flakes(delta)
@@ -1822,8 +1848,46 @@ func _frame(delta: float) -> void:
 	glass_mat.set_shader_parameter("brown", algae.diatoms / gd if gd > 0.0 else 0.5)
 	hair_node.queue_redraw()
 	for i in moss_nodes.size():
-		_place_moss(i)
+		if moss_nodes[i].get_meta("cm", -1.0) != mosses[i].cm:     # replacé seulement quand il grandit
+			moss_nodes[i].set_meta("cm", mosses[i].cm)
+			_place_moss(i)
 	queue_redraw()
+
+
+## Range les poissons vivants (guppys et Corydoras) par cases, et liste les guppys affamés.
+func _build_grid() -> void:
+	grid.clear()
+	feeders.clear()
+	for g in fishes:
+		if not g.dead:
+			_grid_add(g)
+			if g.hunger > 0.25 and not flakes.is_empty():
+				feeders.append(g)
+	for c in corys:
+		if not c.dead:
+			_grid_add(c)
+	feeders.sort_custom(func(a, b): return a.length > b.length)   # du plus gros au plus petit
+
+
+func _grid_add(f: Fish) -> void:
+	var k := Vector2i(floori(f.pos.x / GRID), floori(f.pos.z / GRID))
+	if grid.has(k):
+		grid[k].append(f)
+	else:
+		grid[k] = [f]
+
+
+## Poissons des cases autour de p (r cases de chaque côté).
+func _near(p: Vector3, r: int) -> Array:
+	var out: Array = []
+	var cx := floori(p.x / GRID)
+	var cz := floori(p.z / GRID)
+	for x in range(cx - r, cx + r + 1):
+		for z in range(cz - r, cz + r + 1):
+			var k := Vector2i(x, z)
+			if grid.has(k):
+				out.append_array(grid[k])
+	return out
 
 
 ## Les poissons s'écartent un peu les uns des autres, et les poissons libres contournent le pondoir.
@@ -1835,12 +1899,11 @@ func _separate(delta: float) -> void:
 	for c in corys:                          # les Corydoras s'écartent aussi (plus de poissons superposés)
 		if not c.dead:
 			live.append(c)
-	for i in live.size():
-		var a := live[i]
+	for a in live:
 		var a_box: bool = a is Guppy and a.in_box
-		for j in range(i + 1, live.size()):
-			var b := live[j]
-			if a_box != (b is Guppy and b.in_box):
+		for bb in _near(a.pos, 1):
+			var b: Fish = bb
+			if b.get_instance_id() <= a.get_instance_id() or b.dead or a_box != (b is Guppy and b.in_box):
 				continue
 			var d := a.pos - b.pos
 			var r := 18.0 * (a.body_scale + b.body_scale)
@@ -1984,6 +2047,8 @@ func _update_hud(hour: float, delta: float) -> void:
 	hud_pop.text = "Guppys : %d mâles, %d femelles, %d jeunes, %d alevins   (alevins mangés : %d)\nCrevettes : %d mâles, %d femelles (%d grainées), %d jeunes   (mangées : %d)   Planorbes : %d (%d pontes)\n\nTouche un poisson, une crevette ou un escargot pour voir sa fiche." % [
 		m, fe, young, fry, eaten_fry, sh[0], sh[1], sh[3], sh[2], eaten_shrimp, sn, clutches.size()]
 	hud_pop.text = hud_pop.text.replace("\n\nTouche", pop_extra + "\n\nTouche")
+	perf_ms = lerpf(perf_ms, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, 0.05)
+	hud_pop.text += "\nPerformance : %d i/s, %.1f ms de calcul par image" % [Engine.get_frames_per_second(), perf_ms]
 	msg_t -= delta
 	if msg_t <= 0.0:
 		hud_msg.text = ""
@@ -2060,11 +2125,17 @@ func _draw() -> void:
 		draw_arc(sel_critter.position, 40.0 * sel_critter.scale.x, 0, TAU, 24, Color(1, 1, 1, 0.5), 1.5, true)
 	for e in cory_eggs:                  # œufs de Corydoras collés sur la vitre avant
 		var c0 := view.project(Vector3(e.x, e.y, 2.0))
-		var rng := RandomNumberGenerator.new()
-		rng.seed = int(e.x * 13.0 + e.y)
+		var key := Vector2(e.x, e.y)
+		if not egg_dots.has(key):            # positions tirées une fois pour toutes
+			var rng := RandomNumberGenerator.new()
+			rng.seed = int(e.x * 13.0 + e.y)
+			var dots := PackedVector2Array()
+			for j in 40:
+				dots.append(Vector2(rng.randf_range(-14, 14), rng.randf_range(-10, 10)))
+			egg_dots[key] = dots
 		var ripe: float = 1.0 - e.t / e.len                 # les œufs foncent avant d'éclore
 		for j in mini(e.n, 40):
-			var o := Vector2(rng.randf_range(-14, 14), rng.randf_range(-10, 10))
+			var o: Vector2 = egg_dots[key][j]
 			draw_circle(c0 + o, 2.2, Color(0.96, 0.92, 0.78).lerp(Color(0.45, 0.32, 0.2), ripe * 0.8))
 	for cl in clutches:                  # pontes : petites masses gélatineuses
 		var p := view.project(cl[0])
@@ -2130,7 +2201,8 @@ func save_now() -> void:
 	SaveGame.write({
 		"version": SaveGame.VERSION, "unix": Time.get_unix_time_from_system(),
 		"tank": SaveGame.dump(self, ["acc", "save_t", "offline", "away", "tab", "speed_i", "flakes", "bubbles", "bubble_t",
-			"night", "msg_t", "use_save", "prune_mode", "show_genes", "plant_x", "free_min", "free_max", "box_min", "box_max", "rock_x", "bubble_src"]),
+			"night", "msg_t", "use_save", "prune_mode", "show_genes", "plant_x", "free_min", "free_max", "box_min", "box_max", "rock_x", "bubble_src",
+			"feeders", "grid", "egg_dots", "perf_ms", "tap_k", "tap_last", "harass_ratio", "hunts", "hunts_won"]),
 		"water": SaveGame.dump(water), "algae": SaveGame.dump(algae),
 		"fish": fish_data, "critters": crit, "plants": pl, "corys": co, "vallis": va})
 

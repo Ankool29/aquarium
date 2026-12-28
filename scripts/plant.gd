@@ -255,7 +255,7 @@ func plant_cutting(nodes: Array, dx: float, dz: float) -> void:
 func _process(delta: float) -> void:
 	redraw_t -= delta
 	if redraw_t <= 0.0:
-		redraw_t = 1.0 / 30.0
+		redraw_t = 1.0 / 20.0           # balancement lent : 20 dessins par seconde suffisent
 		queue_redraw()
 		leaves_node.queue_redraw()
 

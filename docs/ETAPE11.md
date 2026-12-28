@@ -36,3 +36,18 @@ Sur le téléphone, GDScript est sans doute 2 à 3 fois plus lent : un repas peu
 ## Vérification
 - `tools/bench.gd` avant et après : le repas doit tomber sous 2 ms, l'image complète baisser.
 - Les tests passent : `test_behavior` (mêmes bancs, chasses et ordre à la mangeoire), `test_guppy`, `test_species`, `test_save`, `test_touch`.
+
+## Résultats (tools/bench.gd, même bac)
+| Poste | Avant | Après |
+|---|---|---|
+| Image complète à x1 | 3,8 ms | 2,7 à 2,9 ms |
+| Image complète à x3600 | 5,0 ms | 3,4 à 3,9 ms |
+| Repas, 60 guppys d'un coup | 9,3 ms | 1,7 ms ; et les guppys ne réfléchissent plus tous sur la même image |
+| Écartement | 1,0 ms | 0,6 à 0,9 ms (le bac est petit pour la grille) |
+| Voisins, tous les poissons | 1,7 ms | 1,4 à 1,8 ms, étalés |
+
+- `sort_custom` (tri avec une fonction) est lent en GDScript : les 3 miettes et les 6 voisins les plus proches sont maintenant choisis à la main.
+- Défauts trouvés et corrigés pendant la revue :
+  - la Vallisneria ne se balançait pas à x1, car elle n'était redessinée qu'à chaque pas de chimie, soit toutes les 10 minutes de jeu ;
+  - après un rechargement, l'heure du dernier toucher était reprise de l'ancienne partie, ce qui affaiblissait à tort la première fuite.
+- Les tests passent. Les chasses restent dans la marge du hasard : sur trois essais, plantes de départ 55 à 60 %, beaucoup de plantes 18 à 23 %, sans plantes 98 à 100 %.

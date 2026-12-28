@@ -24,7 +24,7 @@ var hunger := 0.3
 var mass := 0.01
 var cause := ""
 var spawn_cd := 0.0
-var think_t := 0.0
+var think_t := randf() * 0.5
 var surface_t := 0.0
 var sand_ms := -99999
 

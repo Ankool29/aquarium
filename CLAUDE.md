@@ -35,6 +35,7 @@ Godot 4.7, GDScript, écran en paysage, cible mobile (Galaxy S25 Ultra), rendu 2
 - `scripts/vfx.gd` (`Vfx`) : effets animés PixelLab de l'étape 10 (planches `art/vfx/`, faits avec l'API `/v2/vfx`), joués par `tank.vfx(nom, position 3D)` : onde au toucher, nourriture, bulles de CO2, bulle qui éclate, sable des Corydoras, mue, éclosion.
 - `scripts/save_game.gd` (`SaveGame`) : copie des variables simples d'un objet, écriture dans `user://bac.save`. Le bac (`tank.gd`) sauvegarde chaque minute et à la sortie, recharge au lancement et rattrape le temps passé jeu fermé (x1, 3 jours au plus, `_catch_up`) avec un résumé.
 - `tools/test_behavior.gd` : étape 9, bancs par voisins (`neighbours`), chasse des alevins (`hunt`, `refuge`, `hidden`), harcèlement (`harass`, `stress`), ordre à la mangeoire, en x1 sans écran. Toucher l'eau : `tap_glass` (fuite `startle`, accoutumance).
+- `tools/bench.gd` : performances d'un bac plein, temps par image et par poste (`_build_grid` : grille des poissons et liste des affamés, refaites à chaque image).
 - `tools/test_save.gd` : sauvegarde, rechargement, 2 jours d'absence (`-- save`). Les outils `--script` partent d'un bac neuf sans sauvegarde ni boutique, sauf avec `-- save` ; option `-- nosave` pour un rendu.
 - `tools/test_species.gd` : Corydoras, Vallisneria, mousse, Endler et hybrides en accéléré (`-- jours`).
 - `tools/test_inverts.gd` : crevettes, planorbes et algues en accéléré (`-- jours lampe co2 repas_par_jour`).

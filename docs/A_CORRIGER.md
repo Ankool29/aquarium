@@ -5,7 +5,7 @@ Défauts connus, mis à jour au fil de l'eau.
 - Évitement entre poissons : simple écartement ; dans un bac très peuplé, de légers chevauchements restent possibles.
 - Couleurs génétiques de face / de dos : la queue ou le corps prend toute la couleur, c'est une approximation.
 - Étape 5 : la plante ne tire rien du sable (pas encore de sol nourricier) ; les boutures flottantes n'ombragent pas le bac.
-- Étape 5 : beaucoup de tiges à l'écran = beaucoup de dessins à chaque image ; à surveiller sur le téléphone si la touffe devient énorme.
+- Étape 5 : beaucoup de tiges à l'écran = beaucoup de dessins (20 par seconde depuis l'étape 11) ; à surveiller avec le compteur de performance du panneau Infos.
 - Étape 6 : les escargots ne mangent pas encore les feuilles mortes des plantes ; les algues ne se voient que sur la vitre avant, la roche et le sable (pas sur les feuilles).
 - Étape 6 : vitesses des algues et du broutage = choix de jeu à régler en jouant.
 - Étape 6 bis : les images de marche des crevettes varient un peu de teinte d'une image à l'autre (génération PixelLab) ; l'escargot n'est pas animé.
@@ -18,3 +18,4 @@ Défauts connus, mis à jour au fil de l'eau.
 - Étape 9 : un alevin chassé est petit à l'écran, la poursuite se voit peu ; le pliage en C de la fuite n'est rendu que par une nage plus forte.
 - Étape 9 : les crevettes reculent d'un bond au toucher, mais ne fuient pas les poissons.
 - Étape 10 : la mue, l'éclosion et le nuage de sable sont discrets à l'écran ; à agrandir ou à retoucher sur pixellab.ai (« My effects ») si on ne les voit pas sur le téléphone. Le diffuseur de CO2 lui-même n'a pas de sprite.
+- Corrigé (étape 11) : Vallisneria figée à x1 ; heure du dernier toucher reprise d'une ancienne partie ; pic de calcul au repas.

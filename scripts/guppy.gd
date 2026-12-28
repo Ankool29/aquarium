@@ -33,7 +33,7 @@ var health := 1.0
 var cause := ""
 var mass := 0.01
 var tank
-var think_t := 0.0
+var think_t := randf() * 0.4      # départ au hasard : les poissons ne réfléchissent pas tous sur la même image
 var court_t := 0.0
 var partner: Guppy
 var sperm: Array = []            # [génome du père, quantité, id du père]
